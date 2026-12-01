@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import DashboardShell from "@/components/dashboard/DashboardShell";
 import CurrentPlanBanner from "@/components/dashboard/CurrentPlanBanner";
 import PlanGrid from "@/components/dashboard/PlanGrid";
-import ReferralBox from "@/components/dashboard/ReferralBox";
 
 export const metadata: Metadata = {
   title: "Plans | HN QBank",
@@ -16,8 +15,6 @@ export default function PlansPage() {
       <h1 className="text-center text-2xl font-bold sm:text-3xl">The Gold Standard for NEET PG &ndash; NExT</h1>
 
       <CurrentPlanBanner />
-
-      <ReferralBox />
 
       <PlanGrid />
     </DashboardShell>
