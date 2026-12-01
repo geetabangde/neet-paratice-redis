@@ -26,4 +26,6 @@ export const topicsData: Topic[] = topicSeeds
     durationMinutes: 15,
     // A few topics are switched off, to show both states
     status: i % 11 === 6 ? "inactive" : "active",
+    imageName: "",
+    imageToken: null,
   }));

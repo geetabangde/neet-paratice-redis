@@ -22,12 +22,13 @@ export async function fetchModules(): Promise<ApiResult<Module[]>> {
   return result.ok ? { ok: true, data: result.data.modules.map(toModule) } : result;
 }
 
-export function createModule(fields: Pick<Module, "subjectId" | "name" | "status">): Promise<ApiResult<Module>> {
+export function createModule(fields: Pick<Module, "subjectId" | "name" | "status"> & Partial<Pick<Module, "imageName" | "imageToken" | "isFree">>): Promise<ApiResult<Module>> {
   return mapModule(apiRequest("/api/admin/modules", { method: "POST", body: fields }));
 }
 
-// The subject of a module can not change, so only the name and the status can be sent
-export function updateModule(id: string, fields: Partial<Pick<Module, "name" | "status">>): Promise<ApiResult<Module>> {
+// The subject of a module can not change, so only the name, the status and the picture can be sent
+// (imageToken: null takes the picture away)
+export function updateModule(id: string, fields: Partial<Pick<Module, "name" | "status" | "imageName" | "imageToken" | "isFree">>): Promise<ApiResult<Module>> {
   return mapModule(apiRequest(`/api/admin/modules/${id}`, { method: "PATCH", body: fields }));
 }
 

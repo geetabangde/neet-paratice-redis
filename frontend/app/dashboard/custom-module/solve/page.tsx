@@ -10,13 +10,14 @@ export const metadata: Metadata = {
 };
 
 type SolvePageProps = {
-  searchParams: Promise<{ id?: string | string[] }>;
+  searchParams: Promise<{ id?: string | string[]; mode?: string | string[] }>;
 };
 
-// Reads ?id= from the address (set by "Start Module"), so it sits inside Suspense
+// Reads ?id= and ?mode= from the address (set by "Start Module"), so it sits inside Suspense
 async function Solve({ searchParams }: SolvePageProps) {
-  const { id } = await searchParams;
+  const { id, mode } = await searchParams;
   const moduleId = Array.isArray(id) ? id[0] : id;
+  const modeValue = Array.isArray(mode) ? mode[0] : mode;
 
   if (!moduleId) {
     return (
@@ -28,7 +29,7 @@ async function Solve({ searchParams }: SolvePageProps) {
       </p>
     );
   }
-  return <CustomModuleSolve id={moduleId} />;
+  return <CustomModuleSolve id={moduleId} mode={modeValue === "exam" ? "exam" : "regular"} />;
 }
 
 export default function CustomModuleSolvePage({ searchParams }: SolvePageProps) {

@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Controller, useForm, type SubmitHandler } from "react-hook-form";
-import { examOptions } from "@/data/landing";
 import { OTP_LENGTH } from "@/lib/schemas/fields";
 import { getSignupSchema, type SignupFormValues } from "@/lib/schemas/signup";
 import { requestSignupOtp, saveToken, verifySignup } from "@/lib/studentAuth";
@@ -30,7 +29,7 @@ export default function SignupForm() {
   } = useForm<SignupFormValues>({
     // The resolver follows the screen: details first, then details + OTP
     resolver: zodResolver(getSignupSchema(otpStep)),
-    defaultValues: { name: "", mobile: "", email: "", exam: "NEET PG", terms: false, otp: "" },
+    defaultValues: { name: "", mobile: "", email: "", terms: false, otp: "" },
   });
 
   function backToDetails() {
@@ -48,7 +47,6 @@ export default function SignupForm() {
       name: values.name.trim(),
       mobile: values.mobile.trim(),
       email: values.email.trim(),
-      exam: values.exam,
     };
 
     if (!otpStep) {
@@ -72,7 +70,6 @@ export default function SignupForm() {
       name: values.name.trim(),
       mobile: values.mobile.trim(),
       email: values.email.trim(),
-      exam: values.exam,
     });
     setResending(false);
     if (result.ok) otpSent(result.message, result.data);
@@ -132,39 +129,6 @@ export default function SignupForm() {
           </>
         ) : (
           <>
-            <Controller
-              control={control}
-              name="exam"
-              render={({ field }) => (
-                <fieldset>
-                  <legend className="text-xs font-medium text-slate-600">I&apos;m preparing for</legend>
-                  <div className="mt-1.5 grid grid-cols-2 gap-3">
-                    {examOptions.map((option) => (
-                      <label
-                        key={option}
-                        className={`cursor-pointer rounded-lg border py-2.5 text-center text-sm font-medium has-focus-visible:outline-2 has-focus-visible:outline-accent ${
-                          field.value === option
-                            ? "border-accent bg-accent text-white"
-                            : "border-slate-300 bg-white text-brand-950"
-                        }`}
-                      >
-                        <input
-                          suppressHydrationWarning
-                          type="radio"
-                          name={field.name}
-                          value={option}
-                          checked={field.value === option}
-                          onChange={() => field.onChange(option)}
-                          className="sr-only"
-                        />
-                        {option}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-              )}
-            />
-
             <ControlledField
               control={control}
               name="name"

@@ -5,6 +5,7 @@ import { useCallback } from "react";
 import { fetchTopicQuestions } from "@/lib/studentContent";
 import { useStudentFetch } from "@/lib/useStudentFetch";
 import PracticeView from "./PracticeView";
+import { useRevealAnswers } from "./useRevealAnswers";
 import { useSubmitAnswer } from "./useSubmitAnswer";
 import { useToggleBookmark } from "./useToggleBookmark";
 
@@ -39,6 +40,7 @@ export default function TopicPractice({ slug, topicId }: { slug: string; topicId
   const { state, reload } = useStudentFetch(load);
 
   const submit = useSubmitAnswer();
+  const reveal = useRevealAnswers();
   const toggleBookmark = useToggleBookmark();
 
   if (state.status === "loading") {
@@ -72,6 +74,14 @@ export default function TopicPractice({ slug, topicId }: { slug: string; topicId
         <Breadcrumb slug={slug} topicName="Error" />
         <div role="alert" className={`${messageClass} flex flex-wrap items-center gap-3`}>
           {state.message}
+          {state.message.includes("All Access") ? (
+            <Link
+              href="/dashboard/plans"
+              className="rounded-full border border-accent px-5 py-2 text-xs font-semibold hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              See All Access plans
+            </Link>
+          ) : null}
           <button
             suppressHydrationWarning
             type="button"
@@ -105,6 +115,7 @@ export default function TopicPractice({ slug, topicId }: { slug: string; topicId
             durationMinutes={topic.durationMinutes}
             questions={questions}
             submit={submit}
+            reveal={reveal}
             toggleBookmark={toggleBookmark}
           />
         </div>

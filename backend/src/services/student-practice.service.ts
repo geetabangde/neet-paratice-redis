@@ -1,6 +1,7 @@
 import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { pool } from "../config/db";
 import { OPTION_KEYS, type OptionKey, type QuestionType } from "./question.service";
+import { hasPaidPlan } from "./student-plan.service";
 import { slugify } from "./student-content.service";
 
 // A student practises the published questions of one topic. A question is available only while its topic,
@@ -157,4 +158,85 @@ export async function optionPercents(questionId: number): Promise<Record<OptionK
     percents[key] = Math.round((chose / rows.length) * 10000) / 100;
   }
   return percents;
+}
+
+// The right answer and the explanation of a question, for the review at the end of a practice session.
+export interface RevealedAnswer {
+  correct: OptionKey[];
+  explanation: string;
+  reference: string;
+  // For each option, the share of students (in percent) who chose it
+  percents: Record<OptionKey, number>;
+}
+
+// Gives the right answers of questions the student did not answer, so the review can show them too (a test review shows
+// every right answer as well). Only questions that are published and switched on count. This is no new secret: answering a
+// question once already shows its right answer. A question that is not available is left out of the answer.
+export async function revealAnswers(ids: number[]): Promise<Record<number, RevealedAnswer>> {
+  if (ids.length === 0) return {};
+  const [questions] = await pool.query<(RowDataPacket & { id: number; correct: string; explanation: string; reference: string })[]>(
+    `SELECT q.id, q.correct, q.explanation, q.reference_text AS reference
+     FROM questions q JOIN topics t ON t.id = q.topic_id JOIN modules m ON m.id = t.module_id JOIN subjects s ON s.id = t.subject_id
+     WHERE q.id IN (?) AND q.status = 'published' AND ${ACTIVE_CHAIN}`,
+    [ids],
+  );
+  const [chosen] = await pool.query<(RowDataPacket & { questionId: number; selected: string })[]>(
+    "SELECT question_id AS questionId, selected FROM student_answers WHERE question_id IN (?)",
+    [questions.map((q) => q.id)],
+  );
+  const byQuestion = new Map<number, string[][]>();
+  for (const row of chosen) {
+    const list = byQuestion.get(row.questionId) ?? [];
+    list.push(row.selected.split(","));
+    byQuestion.set(row.questionId, list);
+  }
+
+  const result: Record<number, RevealedAnswer> = {};
+  for (const q of questions) {
+    const answers = byQuestion.get(q.id) ?? [];
+    const percents = { A: 0, B: 0, C: 0, D: 0 } as Record<OptionKey, number>;
+    if (answers.length > 0) {
+      for (const key of OPTION_KEYS) percents[key] = Math.round((answers.filter((a) => a.includes(key)).length / answers.length) * 10000) / 100;
+    }
+    result[q.id] = {
+      correct: q.correct === "" ? [] : (q.correct.split(",") as OptionKey[]),
+      explanation: q.explanation,
+      reference: q.reference,
+      percents,
+    };
+  }
+  return result;
+}
+
+// ---- Who may practise what ----------------------------------------------------------------------------
+// A module the admin switched on as free is open to every student. Any other module needs an All Access plan.
+
+export const PRACTICE_PAID_MESSAGE = "This module is not free. Get an All Access plan to practise it.";
+
+export async function canPractiseTopic(studentId: number, topicId: number): Promise<boolean> {
+  const [rows] = await pool.query<(RowDataPacket & { isFree: number })[]>(
+    "SELECT m.is_free AS isFree FROM topics t JOIN modules m ON m.id = t.module_id WHERE t.id = ? LIMIT 1",
+    [topicId],
+  );
+  if (!rows[0]) return false;
+  return Number(rows[0].isFree) === 1 || (await hasPaidPlan(studentId));
+}
+
+export async function canPractiseQuestion(studentId: number, questionId: number): Promise<boolean> {
+  const [rows] = await pool.query<(RowDataPacket & { isFree: number })[]>(
+    "SELECT m.is_free AS isFree FROM questions q JOIN topics t ON t.id = q.topic_id JOIN modules m ON m.id = t.module_id WHERE q.id = ? LIMIT 1",
+    [questionId],
+  );
+  if (!rows[0]) return false;
+  return Number(rows[0].isFree) === 1 || (await hasPaidPlan(studentId));
+}
+
+// Keeps only the questions this student may practise (all of them with an All Access plan)
+export async function filterPractisable(studentId: number, questionIds: number[]): Promise<number[]> {
+  if (questionIds.length === 0 || (await hasPaidPlan(studentId))) return questionIds;
+  const [rows] = await pool.query<(RowDataPacket & { id: number })[]>(
+    "SELECT q.id FROM questions q JOIN topics t ON t.id = q.topic_id JOIN modules m ON m.id = t.module_id WHERE q.id IN (?) AND m.is_free = 1",
+    [questionIds],
+  );
+  return rows.map((row) => row.id);
 }

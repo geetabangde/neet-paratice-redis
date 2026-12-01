@@ -59,6 +59,11 @@ export interface Module {
   subjectId: string;
   name: string;
   status: ActiveStatus;
+  // The module's picture: the file name the admin chose, and the token of the saved picture (shown at /api/images/<token>), or null
+  imageName: string;
+  imageToken: string | null;
+  // Free for every student. A module that is not free is practised only with an All Access plan.
+  isFree: boolean;
 }
 
 export interface Topic {
@@ -69,6 +74,9 @@ export interface Topic {
   name: string;
   durationMinutes: number;
   status: ActiveStatus;
+  // The topic's picture: the file name the admin chose, and the token of the saved picture (shown at /api/images/<token>), or null
+  imageName: string;
+  imageToken: string | null;
 }
 
 // ---- Questions ---------------------------------------------------------------------
@@ -145,12 +153,17 @@ export interface TestResult {
 
 // ---- Plans and payments ----------------------------------------------------------------
 
+// all_access: every test that is not free, and the whole QBank, for durationMonths months.
+// single_test: unlocks ONE test that is not free (the student picks it). It has no duration (durationMonths is 0).
+export type PlanKind = "all_access" | "single_test";
+
 export interface Plan {
   id: string;
   name: string;
   // In rupees
   price: number;
   durationMonths: number;
+  kind: PlanKind;
   features: string[];
   status: ActiveStatus;
 }

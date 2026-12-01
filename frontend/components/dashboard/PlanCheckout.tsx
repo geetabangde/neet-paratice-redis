@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { plans } from "@/data/dashboard";
 import { clearToken, getToken } from "@/lib/studentAuth";
-import { purchasePlan, type CurrentPlan } from "@/lib/studentContent";
+import { fetchPlanOffers, purchasePlan, type CurrentPlan } from "@/lib/studentContent";
+import { useStudentFetch } from "@/lib/useStudentFetch";
+import { monthsLabel } from "./PlanOfferCard";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -17,21 +18,29 @@ function niceDate(value: string): string {
 
 const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
-// The purchase screen: what the student is buying and the price, then "Proceed to payment".
+const messageClass = "mt-6 rounded-xl bg-white p-6 text-sm text-slate-600";
+
+// The purchase screen: what the student is buying and the price, then "Proceed to payment". The plan, its price and its months come
+// from the server; only the name of the plan is sent back when paying, so the price cannot be changed from this page.
 // No payment gateway is connected yet. The server (in demo mode) takes no money and activates the plan at once.
-export default function PlanCheckout({ planName, months }: { planName: string; months: number }) {
+export default function PlanCheckout({ planName }: { planName: string }) {
   const router = useRouter();
+  const { state } = useStudentFetch(fetchPlanOffers);
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [bought, setBought] = useState<CurrentPlan | null>(null);
 
-  const plan = plans.find((p) => p.name === planName);
-  const option = plan?.options.find((o) => o.months === months);
-
-  if (!plan || !option) {
+  if (state.status === "loading") {
     return (
-      <p role="alert" className="mt-6 rounded-xl bg-white p-6 text-sm text-slate-600">
-        This plan or duration was not found.{" "}
+      <p role="status" className={messageClass}>
+        Loading the plan...
+      </p>
+    );
+  }
+  if (state.status !== "ready") {
+    return (
+      <p role="alert" className={messageClass}>
+        {state.status === "error" ? state.message : "The plan could not be loaded."}{" "}
         <Link href="/dashboard/plans" className="font-semibold text-accent-dark hover:underline">
           Back to Plans
         </Link>
@@ -39,9 +48,28 @@ export default function PlanCheckout({ planName, months }: { planName: string; m
     );
   }
 
-  const discount = option.originalPrice - option.price;
-  // Kept in a constant: inside pay() TypeScript no longer knows that "option" exists
-  const price = option.price;
+  const plan = state.data.plans.find((p) => p.name === planName);
+
+  if (!plan) {
+    return (
+      <p role="alert" className={messageClass}>
+        This plan was not found. It may have been switched off.{" "}
+        <Link href="/dashboard/plans" className="font-semibold text-accent-dark hover:underline">
+          Back to Plans
+        </Link>
+      </p>
+    );
+  }
+  if (plan.kind === "single_test") {
+    return (
+      <p role="alert" className={messageClass}>
+        This plan unlocks one test. Open the Test Series and tap Unlock on the test you want.{" "}
+        <Link href="/dashboard/test-series" className="font-semibold text-accent-dark hover:underline">
+          Go to Test Series
+        </Link>
+      </p>
+    );
+  }
 
   async function pay() {
     const token = getToken();
@@ -51,7 +79,7 @@ export default function PlanCheckout({ planName, months }: { planName: string; m
     }
     setPaying(true);
     setError(null);
-    const result = await purchasePlan(token, planName, months, price);
+    const result = await purchasePlan(token, planName);
     setPaying(false);
     if (result.ok) {
       setBought(result.data.plan);
@@ -74,7 +102,7 @@ export default function PlanCheckout({ planName, months }: { planName: string; m
           <strong>{bought.name}</strong> is active
           {bought.expiresAt ? ` until ${niceDate(bought.expiresAt)}` : ""}.
         </p>
-        <p className="mt-1 text-xs text-slate-600">Mini Tests, Subject Tests and everything in your plan are now unlocked.</p>
+        <p className="mt-1 text-xs text-slate-600">The whole QBank and every test (Grand, Mini and Subject tests) are now unlocked.</p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Link href="/dashboard/test-series" className="rounded-lg bg-accent px-6 py-2.5 text-xs font-semibold text-white hover:bg-accent-dark">
             Go to Test Series
@@ -92,22 +120,19 @@ export default function PlanCheckout({ planName, months }: { planName: string; m
       <div className="mt-6 rounded-xl bg-white p-6 shadow-sm">
         <div className="flex items-start justify-between gap-3">
           <h1 className="text-2xl font-bold leading-none">{plan.name}</h1>
-          <span className="rounded bg-black px-2 py-0.5 text-[10px] font-semibold text-white">{plan.audience}</span>
+          <span className="rounded bg-black px-2 py-0.5 text-[10px] font-semibold text-white">All Access</span>
         </div>
-        <p className="mt-2 text-xs text-slate-600">{plan.includes}</p>
 
-        {plan.features ? (
-          <ul className="mt-5 space-y-3 text-sm">
-            {plan.features.map((feature) => (
-              <li key={feature} className="flex items-start gap-3">
-                <span aria-hidden="true" className="mt-0.5 text-green-600">
-                  ✓
-                </span>
-                {feature}
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        <ul className="mt-5 space-y-3 text-sm">
+          {plan.features.map((feature) => (
+            <li key={feature} className="flex items-start gap-3">
+              <span aria-hidden="true" className="mt-0.5 text-green-600">
+                ✓
+              </span>
+              {feature}
+            </li>
+          ))}
+        </ul>
 
         <p className="mt-6 rounded-lg bg-yellow-50 p-3 text-center text-xs text-slate-700">
           Demo mode: no money is taken. Your plan is activated as soon as you press Proceed to payment.
@@ -120,21 +145,11 @@ export default function PlanCheckout({ planName, months }: { planName: string; m
           <dl className="mt-4 space-y-3 text-sm">
             <div className="flex justify-between">
               <dt className="font-semibold">Duration</dt>
-              <dd>{option.months} Months</dd>
+              <dd>{monthsLabel(plan.durationMonths)}</dd>
             </div>
-            <div className="flex justify-between">
-              <dt className="font-semibold">Price</dt>
-              <dd>{rupees(option.originalPrice)}</dd>
-            </div>
-            {discount > 0 ? (
-              <div className="flex justify-between">
-                <dt className="font-semibold">Plan discount</dt>
-                <dd className="text-green-600">- {rupees(discount)}</dd>
-              </div>
-            ) : null}
             <div className="flex justify-between border-t border-slate-200 pt-3 text-base font-bold">
               <dt>Final Price</dt>
-              <dd>{rupees(option.price)}</dd>
+              <dd>{rupees(plan.price)}</dd>
             </div>
           </dl>
         </section>
@@ -146,9 +161,9 @@ export default function PlanCheckout({ planName, months }: { planName: string; m
 
       <div className="sticky bottom-0 z-10 mt-4 flex items-center justify-between gap-4 rounded-t-xl bg-white px-5 py-3 shadow-[0_-2px_8px_rgba(0,0,0,0.12)]">
         <div>
-          <p className="text-lg font-bold">{rupees(option.price)}</p>
+          <p className="text-lg font-bold">{rupees(plan.price)}</p>
           <p className="text-[11px] text-slate-600">
-            {plan.name}, {option.months} Months
+            {plan.name}, {monthsLabel(plan.durationMonths)}
           </p>
         </div>
         <div className="flex items-center gap-3">

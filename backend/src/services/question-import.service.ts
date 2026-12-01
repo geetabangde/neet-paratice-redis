@@ -1,5 +1,6 @@
 import type { PoolConnection, ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { pool } from "../config/db";
+import { cleanRich } from "./rich-text.service";
 import {
   findQuestionProblem,
   questionValues,
@@ -154,7 +155,8 @@ export async function importQuestions(rows: RawRow[], options: { createMissing: 
     const status = (cell(row, "status") || "published").toLowerCase();
     if (status !== "published" && status !== "draft") return fail(`Status "${cell(row, "status")}" must be published or draft.`);
 
-    const optionTexts = { A: cell(row, "option_a"), B: cell(row, "option_b"), C: cell(row, "option_c"), D: cell(row, "option_d") };
+    // Options and explanation are shown as HTML when they contain tags, so they are cleaned here exactly like in the question form
+    const optionTexts = { A: cleanRich(cell(row, "option_a")), B: cleanRich(cell(row, "option_b")), C: cleanRich(cell(row, "option_c")), D: cleanRich(cell(row, "option_d")) };
     for (const key of ["A", "B", "C", "D"] as const) {
       if (optionTexts[key].length > 500) return fail(`Option ${key} is longer than 500 characters.`);
     }
@@ -162,7 +164,7 @@ export async function importQuestions(rows: RawRow[], options: { createMissing: 
     const correct = parseCorrect(cell(row, "correct"));
     if (correct === null) return fail(`Correct answer "${cell(row, "correct")}" must be letters A to D, like A or A,C.`);
 
-    const explanation = cell(row, "explanation");
+    const explanation = cleanRich(cell(row, "explanation"));
     if (explanation.length > 5000) return fail("The explanation is longer than 5000 characters.");
     const reference = cell(row, "reference");
     if (reference.length > 255) return fail("The reference is longer than 255 characters.");

@@ -17,6 +17,8 @@ export interface StudentSubject {
 }
 
 export interface StudentTopic {
+  // The topic's picture (shown at /api/images/<token>), or null: the site then shows a picture of its own
+  imageToken: string | null;
   id: number;
   name: string;
   durationMinutes: number;
@@ -27,6 +29,10 @@ export interface StudentTopic {
 export interface StudentModule {
   id: number;
   name: string;
+  // The module's picture (shown at /api/images/<token>), or null: the site then shows a picture of its own
+  imageToken: string | null;
+  // Free for every student (the admin sets it). Any other module needs an All Access plan.
+  isFree: boolean;
   questionCount: number;
   answeredCount: number;
   topics: StudentTopic[];
@@ -45,8 +51,11 @@ interface SubjectRow extends RowDataPacket {
 interface ModuleTopicRow extends RowDataPacket {
   moduleId: number;
   moduleName: string;
+  moduleImageToken: string | null;
+  moduleIsFree: number;
   topicId: number | null;
   topicName: string | null;
+  topicImageToken: string | null;
   durationMinutes: number | string | null;
   questionCount: number | string;
   answeredCount: number | string;
@@ -95,27 +104,27 @@ export async function findStudentSubjectBySlug(slug: string, studentId: number):
 // The active modules of a subject, each with its active topics and their published question counts
 export async function listStudentModules(subjectId: number, studentId: number): Promise<StudentModule[]> {
   const [rows] = await pool.query<ModuleTopicRow[]>(
-    `SELECT m.id AS moduleId, m.name AS moduleName, t.id AS topicId, t.name AS topicName, COALESCE(t.duration_minutes, 15) AS durationMinutes,
+    `SELECT m.id AS moduleId, m.name AS moduleName, m.image_token AS moduleImageToken, m.is_free AS moduleIsFree, t.id AS topicId, t.name AS topicName, t.image_token AS topicImageToken, COALESCE(t.duration_minutes, 15) AS durationMinutes,
        COUNT(q.id) AS questionCount, COUNT(a.question_id) AS answeredCount
      FROM modules m
      LEFT JOIN topics t ON t.module_id = m.id AND t.status = 'active'
      LEFT JOIN questions q ON q.topic_id = t.id AND q.status = 'published'
      LEFT JOIN student_answers a ON a.question_id = q.id AND a.student_id = ?
      WHERE m.subject_id = ? AND m.status = 'active'
-     GROUP BY m.id, m.name, t.id, t.name, t.duration_minutes
+     GROUP BY m.id, m.name, m.image_token, m.is_free, t.id, t.name, t.image_token, t.duration_minutes
      ORDER BY m.id ASC, t.id ASC`,
     [studentId, subjectId],
   );
 
   const modules = new Map<number, StudentModule>();
   for (const row of rows) {
-    const module = modules.get(row.moduleId) ?? { id: row.moduleId, name: row.moduleName, questionCount: 0, answeredCount: 0, topics: [] };
+    const module = modules.get(row.moduleId) ?? { id: row.moduleId, name: row.moduleName, imageToken: row.moduleImageToken, isFree: Number(row.moduleIsFree) === 1, questionCount: 0, answeredCount: 0, topics: [] };
     // A module with no active topic still comes back once (its topic columns are empty)
     if (row.topicId !== null && row.topicName !== null) {
       const questionCount = Number(row.questionCount);
       const answeredCount = Number(row.answeredCount);
       const durationMinutes = Number(row.durationMinutes ?? 15);
-      module.topics.push({ id: row.topicId, name: row.topicName, durationMinutes, questionCount, answeredCount });
+      module.topics.push({ id: row.topicId, name: row.topicName, imageToken: row.topicImageToken, durationMinutes, questionCount, answeredCount });
       module.questionCount += questionCount;
       module.answeredCount += answeredCount;
     }

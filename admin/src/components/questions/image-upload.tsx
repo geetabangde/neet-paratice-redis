@@ -8,13 +8,13 @@ import { cn } from "@/lib/cn";
 const MAX_BYTES = 2 * 1024 * 1024;
 
 export interface ChosenImage {
-  // Name of the file, kept with the question
+  // Name of the file, kept with the question (or module)
   name: string;
   // Preview address: a local one for a file just chosen, or the saved picture's address
   previewUrl: string | null;
-  // The file just chosen. It is uploaded when the question is saved. Missing for a picture that is already saved.
+  // The file just chosen. It is uploaded when the form is saved. Missing for a picture that is already saved.
   file?: File;
-  // Token of the picture that is already saved with the question
+  // Token of the picture that is already saved
   token?: string | null;
 }
 
@@ -23,10 +23,13 @@ interface ImageUploadProps {
   onChange: (image: ChosenImage | null) => void;
   error?: string;
   onError: (message: string | undefined) => void;
+  // What the picture belongs to, for the texts ("question" or "module"), and an id for the file input when two uploaders could be on a page
+  noun?: string;
+  id?: string;
 }
 
-// Upload box for the question image. The chosen file is previewed here and sent to the server when the question is saved.
-export function ImageUpload({ value, onChange, error, onError }: ImageUploadProps) {
+// Upload box for a picture (of a question or a module). The chosen file is previewed here and sent to the server when the form is saved.
+export function ImageUpload({ value, onChange, error, onError, noun = "question", id = "question-image" }: ImageUploadProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const urlRef = useRef<string | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -67,7 +70,7 @@ export function ImageUpload({ value, onChange, error, onError }: ImageUploadProp
     <div>
       <input
         ref={inputRef}
-        id="question-image"
+        id={id}
         type="file"
         accept="image/png,image/jpeg,image/webp,image/gif"
         className="sr-only"
@@ -79,7 +82,7 @@ export function ImageUpload({ value, onChange, error, onError }: ImageUploadProp
           {value.previewUrl ? (
             // A local preview of a file the admin just chose: next/image cannot show a blob: address
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={value.previewUrl} alt="Preview of the chosen question image" className="h-20 w-28 rounded-lg border border-slate-200 object-cover" />
+            <img src={value.previewUrl} alt={`Preview of the chosen ${noun} image`} className="h-20 w-28 rounded-lg border border-slate-200 object-cover" />
           ) : (
             <span className="flex h-20 w-28 items-center justify-center rounded-lg bg-slate-100 text-slate-400">
               <ImagePlus className="h-6 w-6" aria-hidden="true" />
@@ -87,7 +90,7 @@ export function ImageUpload({ value, onChange, error, onError }: ImageUploadProp
           )}
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium text-slate-900">{value.name}</p>
-            <p className="text-xs text-slate-500">{value.file ? "Will be uploaded when you save the question" : "Saved with this question"}</p>
+            <p className="text-xs text-slate-500">{value.file ? `Will be uploaded when you save the ${noun}` : `Saved with this ${noun}`}</p>
           </div>
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={() => inputRef.current?.click()}>
@@ -116,7 +119,7 @@ export function ImageUpload({ value, onChange, error, onError }: ImageUploadProp
             <ImagePlus className="h-5 w-5" aria-hidden="true" />
           </span>
           <p className="mt-3 text-sm text-slate-700">
-            <label htmlFor="question-image" className="cursor-pointer font-semibold text-indigo-600 hover:text-indigo-700">
+            <label htmlFor={id} className="cursor-pointer font-semibold text-indigo-600 hover:text-indigo-700">
               Choose an image
             </label>{" "}
             or drag it here

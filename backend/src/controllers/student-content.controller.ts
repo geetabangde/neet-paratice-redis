@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { findStudentSubjectBySlug, listStudentModules, listStudentSubjects } from "../services/student-content.service";
+import { hasPaidPlan } from "../services/student-plan.service";
 
 const FAILED = { success: false, message: "Something went wrong" };
 
@@ -24,7 +25,9 @@ export async function getSubjectHandler(req: Request, res: Response): Promise<vo
       res.status(404).json({ success: false, message: "Subject not found" });
       return;
     }
-    res.json({ success: true, message: "Subject", data: { subject, modules: await listStudentModules(subject.id, studentId) } });
+    const [modules, paid] = await Promise.all([listStudentModules(subject.id, studentId), hasPaidPlan(studentId)]);
+    // locked: a module that is not free, for a student without an All Access plan
+    res.json({ success: true, message: "Subject", data: { subject, modules: modules.map((module) => ({ ...module, locked: !paid && !module.isFree })) } });
   } catch (error) {
     console.error("Get student subject failed:", error);
     res.status(500).json(FAILED);

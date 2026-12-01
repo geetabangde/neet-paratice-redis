@@ -110,7 +110,8 @@ export function verifyStudentToken(token: string): number | null {
 
 // The OTP is tied to the phone number and the purpose, so one cannot be reused for another login
 function hashOtp(mobile: string, purpose: OtpPurpose, code: string): string {
-  const secret = process.env.JWT_SECRET ?? "";
+  // OTP_SECRET keeps this key apart from the one that signs login tokens; without it the old behaviour (JWT_SECRET) stays
+  const secret = process.env.OTP_SECRET || process.env.JWT_SECRET || "";
   return createHmac("sha256", secret).update(`${mobile}:${purpose}:${code}`).digest("hex");
 }
 

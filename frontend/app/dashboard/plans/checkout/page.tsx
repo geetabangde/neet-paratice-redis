@@ -10,19 +10,18 @@ export const metadata: Metadata = {
 };
 
 type CheckoutPageProps = {
-  searchParams: Promise<{ plan?: string | string[]; months?: string | string[] }>;
+  searchParams: Promise<{ plan?: string | string[] }>;
 };
 
 const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
-// Reads ?plan= and ?months= from the address (set by "Buy Now"), so it sits inside Suspense
+// Reads ?plan= from the address (set by "Buy Now"), so it sits inside Suspense
 async function Checkout({ searchParams }: CheckoutPageProps) {
   const params = await searchParams;
   const plan = first(params.plan);
-  const months = Number(first(params.months));
   // Opened without a choice: back to the plans
-  if (!plan || !Number.isInteger(months)) redirect("/dashboard/plans");
-  return <PlanCheckout planName={plan} months={months} />;
+  if (!plan) redirect("/dashboard/plans");
+  return <PlanCheckout planName={plan} />;
 }
 
 export default function PlanCheckoutPage({ searchParams }: CheckoutPageProps) {

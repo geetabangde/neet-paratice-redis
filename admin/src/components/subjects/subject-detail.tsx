@@ -9,10 +9,12 @@ import { SubjectIcon } from "@/components/common/subject-icon";
 import { useAdminStore } from "@/components/providers/admin-store-provider";
 import { useToast } from "@/components/providers/toast-provider";
 import { Button, IconButton, buttonStyles } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { plural } from "@/lib/format";
+import { imageUrl } from "@/lib/images-api";
 import { deleteModule } from "@/lib/modules-api";
 import { topicQuestionCount } from "@/lib/selectors";
 import { deleteTopic } from "@/lib/topics-api";
@@ -177,10 +179,20 @@ export function SubjectDetail({ id }: { id: string }) {
               <li key={module.id}>
                 <Card className={module.status === "inactive" ? "opacity-80" : undefined}>
                   <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-5 py-4">
+                    {module.imageToken ? (
+                      // The picture comes from the API server, not from this site: next/image would need that address set up first
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={imageUrl(module.imageToken)} alt={`Image of ${module.name}`} loading="lazy" className="h-12 w-16 shrink-0 rounded-lg border border-slate-200 bg-white object-cover" />
+                    ) : (
+                      <span className="flex h-12 w-16 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-400" title="No image: the student site shows the subject's picture">
+                        <LayoutList className="h-5 w-5" aria-hidden="true" />
+                      </span>
+                    )}
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="text-base font-semibold text-slate-900">{module.name}</h2>
                         <ActiveBadge status={module.status} />
+                        {module.isFree ? <Badge tone="green">Free</Badge> : <Badge tone="violet">All Access</Badge>}
                       </div>
                       <p className="mt-0.5 text-xs text-slate-500">
                         {plural(moduleTopics.length, "topic")} · {plural(questionsOf(module.id), "question")}
@@ -207,6 +219,13 @@ export function SubjectDetail({ id }: { id: string }) {
                         const count = topicQuestionCount(topic.id, questions.items);
                         return (
                           <li key={topic.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
+                            {topic.imageToken ? (
+                              // The picture comes from the API server, not from this site: next/image would need that address set up first
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img src={imageUrl(topic.imageToken)} alt={`Image of ${topic.name}`} loading="lazy" className="h-9 w-12 shrink-0 rounded-md border border-slate-200 bg-white object-cover" />
+                            ) : (
+                              <span className="h-9 w-12 shrink-0 rounded-md bg-slate-100" title="No image: the student site shows the subject's picture" />
+                            )}
                             <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-800">{topic.name}</span>
                             <span className="inline-flex items-center gap-1 text-xs text-slate-500">
                               <Clock className="h-3 w-3 text-slate-400" />

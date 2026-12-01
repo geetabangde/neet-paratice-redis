@@ -59,7 +59,7 @@ const lines: string[] = [
 
 for (const plan of STARTER_PLANS) {
   lines.push(
-    `INSERT IGNORE INTO plans (name, price, duration_months, status) VALUES (${text(plan.name)}, ${plan.price}, ${plan.durationMonths}, ${text(plan.status)});`,
+    `INSERT IGNORE INTO plans (name, price, duration_months, kind, status) VALUES (${text(plan.name)}, ${plan.price}, ${plan.durationMonths}, ${text(plan.kind)}, ${text(plan.status)});`,
   );
   plan.features.forEach((feature, index) => {
     lines.push(

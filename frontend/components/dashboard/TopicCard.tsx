@@ -14,9 +14,13 @@ export default function TopicCard({ topic, href }: TopicCardProps) {
   const content = (
     <>
       <div className="flex h-[88px] w-36 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-accent-soft">
-        {topic.image ? (
+        {topic.uploadedSrc ? (
+          // The picture comes from the API server, not from this site: next/image would need that address set up first
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={topic.uploadedSrc} alt="" loading="lazy" className="h-full w-full object-cover" />
+        ) : topic.image || topic.imageSrc ? (
           <Image
-            src={`/topics/${topic.image}.png`}
+            src={topic.image ? `/topics/${topic.image}.png` : (topic.imageSrc as string)}
             alt=""
             width={400}
             height={400}
@@ -54,7 +58,11 @@ export default function TopicCard({ topic, href }: TopicCardProps) {
             </svg>
             {topic.durationMinutes ?? 15} min
           </span>
-          {topic.done !== undefined ? <span>· {topic.done} done</span> : null}
+          {topic.locked ? (
+            <span className="font-semibold text-accent-dark">🔒 All Access</span>
+          ) : topic.done !== undefined ? (
+            <span>· {topic.done} done</span>
+          ) : null}
         </div>
       </div>
     </>

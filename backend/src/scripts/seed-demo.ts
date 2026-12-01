@@ -12,6 +12,7 @@ import { pool } from "../config/db";
 import { createModule, isDuplicateModule, type ModuleStatus } from "../services/module.service";
 import { createQuestion, type Difficulty, type OptionKey, type QuestionInput } from "../services/question.service";
 import { addPaperQuestions, type PaperQuestionInput } from "../services/test-paper.service";
+import { createSection, listSections } from "../services/test-section.service";
 import { createTest, replaceTest, type TestStatus } from "../services/test.service";
 import { createTopic, isDuplicateTopic } from "../services/topic.service";
 
@@ -92,11 +93,11 @@ async function findTopic(moduleId: number, name: string): Promise<number | null>
 }
 
 // The id of the module; made if it does not exist yet. "created" says whether this call made it.
-async function ensureModule(subjectId: number, name: string, status: ModuleStatus): Promise<{ id: number; created: boolean }> {
+async function ensureModule(subjectId: number, name: string, status: ModuleStatus, isFree = false): Promise<{ id: number; created: boolean }> {
   const existing = await findModule(subjectId, name);
   if (existing !== null) return { id: existing, created: false };
   try {
-    return { id: (await createModule({ subjectId, name, status })).id, created: true };
+    return { id: (await createModule({ subjectId, name, status, isFree })).id, created: true };
   } catch (error) {
     if (!isDuplicateModule(error)) throw error;
     return { id: (await findModule(subjectId, name)) as number, created: false };
@@ -119,6 +120,33 @@ async function ensureQuestion(input: QuestionInput): Promise<{ id: number; creat
   const [rows] = await pool.query<RowDataPacket[]>("SELECT id FROM questions WHERE question_text = ? LIMIT 1", [input.text]);
   if (rows[0]) return { id: rows[0].id as number, created: false };
   return { id: (await createQuestion(input)).id, created: true };
+}
+
+// Cuts a test into parts (Part A, Part B ...) and puts its questions into them in order: the first part gets the first
+// questions, and so on. Returns false (and changes nothing) when the test already has parts, or when a student has already
+// started it: new parts would change the timing of an attempt that is running.
+async function ensureParts(
+  testId: number,
+  parts: { name: string; minutes: number; questions: number; instructions: string }[],
+): Promise<boolean> {
+  const [have] = await pool.query<RowDataPacket[]>("SELECT COUNT(*) AS n FROM test_sections WHERE test_id = ?", [testId]);
+  if (Number(have[0].n) > 0) return false;
+  const [started] = await pool.query<RowDataPacket[]>("SELECT COUNT(*) AS n FROM test_attempts WHERE test_id = ?", [testId]);
+  if (Number(started[0].n) > 0) return false;
+
+  for (const part of parts) {
+    const made = await createSection(testId, { name: part.name, durationMinutes: part.minutes, instructions: part.instructions });
+    if (!made.ok) throw new Error(`Could not add ${part.name}: ${made.message}`);
+  }
+  const sections = await listSections(testId);
+  const [questions] = await pool.query<RowDataPacket[]>("SELECT id FROM test_series_questions WHERE test_id = ? ORDER BY position ASC, id ASC", [testId]);
+  let next = 0;
+  for (const [index, section] of sections.entries()) {
+    const ids = questions.slice(next, next + parts[index].questions).map((row) => row.id as number);
+    next += ids.length;
+    if (ids.length > 0) await pool.query("UPDATE test_series_questions SET section_id = ? WHERE id IN (?)", [section.id, ids]);
+  }
+  return true;
 }
 
 // "2026-11-14T09:00": today plus some days, at the given hour
@@ -163,7 +191,7 @@ async function add(): Promise<void> {
   const missing = Object.keys(CURRICULUM).filter((name) => !subjects.has(name));
   if (missing.length > 0) console.warn(`Skipped (subject not found, run npm run seed:subjects): ${missing.join(", ")}`);
 
-  const counts = { modules: 0, topics: 0, questions: 0, tests: 0 };
+  const counts = { modules: 0, topics: 0, questions: 0, tests: 0, partedTests: 0 };
   // For building the tests: the questions and topics made for each subject, in order
   const questionsBySubject = new Map<string, number[]>();
   const topicsBySubject = new Map<string, number[]>();
@@ -175,7 +203,8 @@ async function add(): Promise<void> {
     topicsBySubject.set(subject, []);
 
     for (const [moduleIndex, moduleDef] of modules.entries()) {
-      const module = await ensureModule(subjectId, moduleDef.module, "active");
+      // The first module of every subject is free, so a student without a plan can still practise; the others need an All Access plan
+      const module = await ensureModule(subjectId, moduleDef.module, "active", moduleIndex === 0);
       if (module.created) counts.modules += 1;
 
       for (const [topicIndex, topicName] of moduleDef.topics.entries()) {
@@ -235,23 +264,35 @@ async function add(): Promise<void> {
 
   // Tests. Each test gets questions of its own, written inside it: Test Series questions are separate from the QBank
   // questions and have no subject or topic. A test is skipped when one with the same title exists.
-  type DemoTest = { title: string; status: TestStatus; questions: number; minutes: number; start: string; end: string; ratio: "1/3" | "1/4" };
+  // A test can be cut into parts, each with its own timer. A student in Part A cannot open Part B until the time of Part A is over.
+  type DemoPart = { name: string; minutes: number; questions: number; instructions: string };
+  const makeParts = (count: number, minutes: number, perPart: number): DemoPart[] =>
+    Array.from({ length: count }, (_, i) => ({
+      name: `Part ${String.fromCharCode(65 + i)}`,
+      minutes,
+      questions: perPart,
+      instructions: `Answer the ${perPart} questions of this part. When its ${minutes === 1 ? "minute is" : `${minutes} minutes are`} over the next part opens, and you cannot come back to this one.`,
+    }));
+  type DemoTest = { title: string; status: TestStatus; questions: number; minutes: number; start: string; end: string; ratio: "1/3" | "1/4"; parts?: DemoPart[] };
   const tests: DemoTest[] = [
-    { title: `${DEMO_PREFIX} Grand Test 1 - NEET Pattern`, status: "completed", questions: 50, minutes: 180, start: when(-30, 9), end: when(-30, 12), ratio: "1/3" },
-    { title: `${DEMO_PREFIX} Grand Test 2 - INICET Pattern`, status: "published", questions: 50, minutes: 180, start: when(-1, 9), end: when(30, 23, 59), ratio: "1/3" },
-    { title: `${DEMO_PREFIX} Grand Test 3 - NEET Pattern`, status: "published", questions: 50, minutes: 180, start: when(7, 9), end: when(7, 12), ratio: "1/3" },
+    { title: `${DEMO_PREFIX} Grand Test 1 - NEET Pattern`, status: "completed", questions: 50, minutes: 180, start: when(-30, 9), end: when(-30, 12), ratio: "1/3", parts: makeParts(5, 36, 10) },
+    { title: `${DEMO_PREFIX} Grand Test 2 - INICET Pattern`, status: "published", questions: 50, minutes: 180, start: when(-1, 9), end: when(30, 23, 59), ratio: "1/3", parts: makeParts(5, 36, 10) },
+    { title: `${DEMO_PREFIX} Grand Test 3 - NEET Pattern`, status: "published", questions: 50, minutes: 180, start: when(7, 9), end: when(7, 12), ratio: "1/3", parts: makeParts(5, 36, 10) },
     { title: `${DEMO_PREFIX} Anatomy Subject Test`, status: "published", questions: 20, minutes: 30, start: when(-1, 9), end: when(30, 23, 59), ratio: "1/4" },
     { title: `${DEMO_PREFIX} Biochemistry Subject Test`, status: "published", questions: 20, minutes: 30, start: when(-1, 9), end: when(30, 23, 59), ratio: "1/4" },
     { title: `${DEMO_PREFIX} Mini Test - Mixed (draft)`, status: "draft", questions: 12, minutes: 20, start: when(3, 9), end: when(3, 10), ratio: "1/4" },
-    { title: `${DEMO_PREFIX} Mini Test 1 - Physiology and Pathology`, status: "published", questions: 10, minutes: 20, start: when(-1, 9), end: when(30, 23, 59), ratio: "1/3" },
+    { title: `${DEMO_PREFIX} Mini Test 1 - Physiology and Pathology`, status: "published", questions: 10, minutes: 20, start: when(-1, 9), end: when(30, 23, 59), ratio: "1/3", parts: makeParts(2, 10, 5) },
     { title: `${DEMO_PREFIX} Mini Test 2 - Pharmacology and Microbiology`, status: "published", questions: 10, minutes: 20, start: when(-1, 9), end: when(30, 23, 59), ratio: "1/4" },
-    { title: `${DEMO_PREFIX} Mini Test 3 - Anatomy, Biochemistry and Community Medicine`, status: "published", questions: 15, minutes: 25, start: when(-1, 9), end: when(30, 23, 59), ratio: "1/3" },
+    { title: `${DEMO_PREFIX} Mini Test 3 - Anatomy, Biochemistry and Community Medicine`, status: "published", questions: 15, minutes: 24, start: when(-1, 9), end: when(30, 23, 59), ratio: "1/3", parts: makeParts(3, 8, 5) },
     { title: `${DEMO_PREFIX} Mini Test 4 - Upcoming`, status: "published", questions: 12, minutes: 15, start: when(5, 9), end: when(5, 12), ratio: "1/4" },
     { title: `${DEMO_PREFIX} Physiology Subject Test`, status: "published", questions: 20, minutes: 30, start: when(-1, 9), end: when(30, 23, 59), ratio: "1/3" },
     { title: `${DEMO_PREFIX} Pathology Subject Test`, status: "published", questions: 20, minutes: 30, start: when(-1, 9), end: when(30, 23, 59), ratio: "1/4" },
     { title: `${DEMO_PREFIX} Pharmacology Subject Test`, status: "published", questions: 20, minutes: 30, start: when(-1, 9), end: when(30, 23, 59), ratio: "1/3" },
     { title: `${DEMO_PREFIX} Microbiology Subject Test`, status: "published", questions: 20, minutes: 30, start: when(-1, 9), end: when(30, 23, 59), ratio: "1/4" },
     { title: `${DEMO_PREFIX} Community Medicine Subject Test`, status: "completed", questions: 20, minutes: 30, start: when(-20, 9), end: when(-10, 23, 59), ratio: "1/3" },
+    // Two tests that are open now and have parts: five parts like the real exam screen, and a short one (1 minute a part) to see a part end and the next one open
+    { title: `${DEMO_PREFIX} Grand Test 4 - 5 Parts (NEET Pattern)`, status: "published", questions: 50, minutes: 180, start: when(-1, 9), end: when(30, 23, 59), ratio: "1/3", parts: makeParts(5, 36, 10) },
+    { title: `${DEMO_PREFIX} Quick Part Test - 1 minute per part`, status: "published", questions: 12, minutes: 3, start: when(-1, 9), end: when(30, 23, 59), ratio: "1/4", parts: makeParts(3, 1, 4) },
   ];
 
   const letters: OptionKey[] = ["A", "B", "C", "D"];
@@ -274,7 +315,11 @@ async function add(): Promise<void> {
 
   for (const test of tests) {
     const [existing] = await pool.query<RowDataPacket[]>("SELECT id FROM tests WHERE title = ? LIMIT 1", [test.title]);
-    if (existing.length > 0) continue;
+    if (existing.length > 0) {
+      // The test is already there (an older run): it only gets its parts, and only if it has none and nobody has started it
+      if (test.parts && (await ensureParts(existing[0].id as number, test.parts))) counts.partedTests += 1;
+      continue;
+    }
     // A test is made as a draft first and gets its questions, then it is published (a published test needs questions)
     const made = await createTest({
       title: test.title,
@@ -289,12 +334,13 @@ async function add(): Promise<void> {
       status: "draft",
     });
     await addPaperQuestions(made.id, Array.from({ length: test.questions }, (_, i) => demoPaperQuestion(test.title.replace(DEMO_PREFIX + " ", ""), i + 1)));
+    if (test.parts && (await ensureParts(made.id, test.parts))) counts.partedTests += 1;
     if (test.status !== "draft") await replaceTest(made.id, { ...made, status: test.status });
     counts.tests += 1;
   }
 
-  console.log(`Demo data added: ${counts.modules} modules, ${counts.topics} topics, ${counts.questions} questions, ${counts.tests} tests.`);
-  if (counts.modules + counts.topics + counts.questions + counts.tests === 0) console.log("(Everything was already there, so nothing was added.)");
+  console.log(`Demo data added: ${counts.modules} modules, ${counts.topics} topics, ${counts.questions} questions, ${counts.tests} tests, ${counts.partedTests} test(s) cut into parts.`);
+  if (counts.modules + counts.topics + counts.questions + counts.tests + counts.partedTests === 0) console.log("(Everything was already there, so nothing was added.)");
 }
 
 // ---- remove -------------------------------------------------------------------------------

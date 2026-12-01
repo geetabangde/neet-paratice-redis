@@ -14,7 +14,6 @@ export interface SignupDetails {
   name: string;
   mobile: string;
   email: string;
-  exam: string;
 }
 
 // What the server says after it has made an OTP. demoOtp exists only while the backend is in OTP_MODE=demo.

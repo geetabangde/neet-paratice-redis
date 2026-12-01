@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { examOptions } from "@/data/landing";
 import { emailField, mobileField, otpField } from "./fields";
 
 const nameField = z.string().trim().min(1, "Please enter your full name.");
@@ -13,7 +12,6 @@ const signupFields = z.object({
   name: z.string(),
   mobile: z.string(),
   email: z.string(),
-  exam: z.enum(examOptions),
   terms: z.boolean(),
   otp: z.string(),
 });

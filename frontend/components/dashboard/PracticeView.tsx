@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import type { AnswerFeedback, Letter, PracticeQuestion } from "@/lib/studentContent";
+import type { AnswerFeedback, Letter, PracticeQuestion, RevealedAnswer } from "@/lib/studentContent";
 import { BookmarkIcon, ClockIcon } from "./icons";
+import { useModalDialog } from "./useModalDialog";
 import QuestionImage from "./QuestionImage";
 import RichText from "./RichText";
 import Countdown from "./Countdown";
@@ -17,12 +18,21 @@ type Answered = { selected: Letter[]; feedback: AnswerFeedback };
 
 export type SubmitAnswer = (questionId: number, selected: Letter[]) => Promise<{ ok: true; feedback: AnswerFeedback } | { ok: false; message: string }>;
 
+// Asks the server for the right answers of the questions that were not answered, for the review
+export type RevealAnswers = (questionIds: number[]) => Promise<{ ok: true; answers: Record<number, RevealedAnswer> } | { ok: false; message: string }>;
+
 type PracticeViewProps = {
   title: string;
   questions: PracticeQuestion[];
   durationMinutes?: number;
   // Sends the answer to the server, which marks it and saves it
   submit: SubmitAnswer;
+  // regular: each answer is marked at once, with its explanation. exam: the choices are only kept until the student submits the
+  // module; then every answer is marked and the review shows the right answers.
+  mode?: "regular" | "exam";
+  // Gives the right answers of the questions that were not answered, so the review shows them too. Leave it out and the review
+  // shows only the questions that were answered.
+  reveal?: RevealAnswers;
   // Saves or removes the bookmark of a question. Leave it out to show no bookmark button.
   toggleBookmark?: ToggleBookmark;
 };
@@ -33,7 +43,7 @@ const roundButtonClass =
 // Practice: one question at a time. A single-answer question is marked the moment an option is picked.
 // A multiple-answer question lets the student pick several options and then press "Check answer".
 // The right answer and the explanation come from the server only after the answer was sent.
-export default function PracticeView({ title, questions, durationMinutes, submit, toggleBookmark }: PracticeViewProps) {
+export default function PracticeView({ title, questions, durationMinutes, submit, mode = "regular", reveal, toggleBookmark }: PracticeViewProps) {
   const [index, setIndex] = useState(0);
   // Options picked but not sent yet (multiple-answer questions), by question id
   const [draft, setDraft] = useState<Record<number, Letter[]>>({});
@@ -41,16 +51,29 @@ export default function PracticeView({ title, questions, durationMinutes, submit
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resultOpen, setResultOpen] = useState(false);
+  // The review: after "Review answer" every question is shown again with the right answer, the answer the student gave and the explanation
+  const [reviewing, setReviewing] = useState(false);
+  const [revealed, setRevealed] = useState<Record<number, RevealedAnswer>>({});
+  const [revealing, setRevealing] = useState(false);
+  // Exam mode: the module was submitted (all the answers are marked now), the "Submit?" box, and the answers being sent
+  const [examDone, setExamDone] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [submittingExam, setSubmittingExam] = useState(false);
+  const confirmRef = useModalDialog(confirmOpen);
   // Which questions are bookmarked: what the server said at the start, then what the student changes
   const [bookmarked, setBookmarked] = useState<Record<number, boolean>>(() => Object.fromEntries(questions.map((q) => [q.id, q.bookmarked])));
   const [marking, setMarking] = useState(false);
 
   const question = questions[index];
   const result = answered[question.id];
-  const picked = result?.selected ?? draft[question.id] ?? [];
+  // What is known about the question: what the server said to the answer, or (in the review) the right answer it revealed
+  const known: { correct: Letter[]; explanation: string; percents: Record<Letter, number> } | undefined = result?.feedback ?? (reviewing ? revealed[question.id] : undefined);
+  const picked = result?.selected ?? (reviewing ? [] : (draft[question.id] ?? []));
   const isLast = index === questions.length - 1;
+  // In exam mode, until the module is submitted nothing is marked
+  const examRunning = mode === "exam" && !examDone;
 
-  const rightShare = result ? Math.round(result.feedback.correct.reduce((sum, l) => sum + (result.feedback.percents[l] ?? 0), 0) * 100) / 100 : 0;
+  const rightShare = known ? Math.round(known.correct.reduce((sum, l) => sum + (known.percents[l] ?? 0), 0) * 100) / 100 : 0;
 
   const answeredList = Object.values(answered);
   const correctCount = answeredList.filter((a) => a.feedback.isCorrect).length;
@@ -66,7 +89,16 @@ export default function PracticeView({ title, questions, durationMinutes, submit
   }
 
   function choose(letter: Letter) {
-    if (result || sending) return;
+    if (result || sending || reviewing || submittingExam) return;
+    // Exam mode: the choice is only kept. Nothing is sent, and nothing is marked, until the module is submitted.
+    if (examRunning) {
+      setDraft((prev) => {
+        const now = prev[question.id] ?? [];
+        const next = question.type === "single" ? [letter] : now.includes(letter) ? now.filter((l) => l !== letter) : [...now, letter].sort();
+        return { ...prev, [question.id]: next };
+      });
+      return;
+    }
     if (question.type === "single") {
       // One answer only: choosing it is answering it
       void send([letter]);
@@ -95,8 +127,53 @@ export default function PracticeView({ title, questions, durationMinutes, submit
     setIndex(next);
   }
 
+  // "Review answer": the questions that were not answered get their right answers from the server, then the review starts at the first question
+  async function startReview() {
+    if (revealing) return;
+    setError(null);
+    const missing = questions.filter((q) => !answered[q.id]).map((q) => q.id);
+    if (missing.length > 0 && reveal) {
+      setRevealing(true);
+      const outcome = await reveal(missing);
+      setRevealing(false);
+      if (outcome.ok) setRevealed(outcome.answers);
+      else setError(outcome.message);
+    }
+    setReviewing(true);
+    setIndex(0);
+    setResultOpen(false);
+  }
+
+  // Exam mode: sends every choice to the server (which marks and saves them), then the result box opens. Choices that were already
+  // sent (an earlier try that stopped half way) are not sent again.
+  async function submitExam() {
+    setConfirmOpen(false);
+    setSubmittingExam(true);
+    setError(null);
+    const marked: Record<number, Answered> = {};
+    for (const [id, selected] of Object.entries(draft)) {
+      if (selected.length === 0 || answered[Number(id)]) continue;
+      const outcome = await submit(Number(id), selected);
+      if (!outcome.ok) {
+        setAnswered((prev) => ({ ...prev, ...marked }));
+        setSubmittingExam(false);
+        setError(`${outcome.message} Some answers were not sent: press Submit again.`);
+        return;
+      }
+      marked[Number(id)] = { selected, feedback: outcome.feedback };
+    }
+    setAnswered((prev) => ({ ...prev, ...marked }));
+    setDraft({});
+    setExamDone(true);
+    setSubmittingExam(false);
+    setResultOpen(true);
+  }
+
   function retake() {
     setAnswered({});
+    setExamDone(false);
+    setRevealed({});
+    setReviewing(false);
     setDraft({});
     setError(null);
     setIndex(0);
@@ -110,6 +187,12 @@ export default function PracticeView({ title, questions, durationMinutes, submit
           <h1 className="text-xl font-bold">{title}</h1>
           <h2 className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold uppercase text-slate-500">
             <span>MCQs · Question {index + 1} of {questions.length}</span>
+            {examRunning ? (
+              <>
+                <span>·</span>
+                <span className="text-accent-dark">Exam Mode</span>
+              </>
+            ) : null}
             {durationMinutes ? (
               <>
                 <span>·</span>
@@ -119,7 +202,9 @@ export default function PracticeView({ title, questions, durationMinutes, submit
           </h2>
         </div>
         <div className="flex items-center gap-3">
-          {durationMinutes ? (
+          {reviewing ? (
+            <div className="rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold">Review</div>
+          ) : durationMinutes ? (
             <div className="flex items-center gap-2 rounded-full border border-accent/40 bg-accent/5 px-4 py-2 text-xs font-semibold text-accent-dark" title="Time remaining for this topic">
               <ClockIcon className="h-4 w-4" />
               <span>Time Left: </span>
@@ -138,7 +223,15 @@ export default function PracticeView({ title, questions, durationMinutes, submit
         <ol aria-label="Questions" className="flex flex-wrap gap-1">
           {questions.map((q, i) => {
             const a = answered[q.id];
-            const color = a ? (a.feedback.isCorrect ? "bg-green-500" : "bg-red-400") : i === index ? "bg-slate-500" : "bg-slate-200";
+            const color = a
+              ? a.feedback.isCorrect
+                ? "bg-green-500"
+                : "bg-red-400"
+              : examRunning && (draft[q.id]?.length ?? 0) > 0
+                ? "bg-sky-500"
+                : i === index
+                  ? "bg-slate-500"
+                  : "bg-slate-200";
             return (
               <li key={q.id}>
                 <button
@@ -188,8 +281,8 @@ export default function PracticeView({ title, questions, durationMinutes, submit
         >
           {LETTERS.map((letter) => {
             const selected = picked.includes(letter);
-            const isRight = result?.feedback.correct.includes(letter) ?? false;
-            const isWrong = result !== undefined && selected && !isRight;
+            const isRight = known?.correct.includes(letter) ?? false;
+            const isWrong = known !== undefined && selected && !isRight;
             return (
               <button
                 suppressHydrationWarning
@@ -197,10 +290,17 @@ export default function PracticeView({ title, questions, durationMinutes, submit
                 type="button"
                 role={question.type === "single" ? "radio" : "checkbox"}
                 aria-checked={selected}
-                disabled={result !== undefined || sending}
+                disabled={result !== undefined || reviewing || sending}
                 onClick={() => choose(letter)}
                 className={`grid min-h-[3.25rem] grid-cols-[1fr_auto] items-start gap-3 rounded-sm px-4 py-3 text-left text-xs shadow-[0_1px_4px_rgba(0,0,0,0.12)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                  isRight ? "bg-[#fdfdee]" : selected && !result ? "bg-sky-50" : "bg-white hover:bg-slate-50"
+                  // After the answer: the right option(s) are green, only the option the student picked that is not right is red
+                  isRight
+                    ? "bg-green-100 ring-1 ring-green-600"
+                    : isWrong
+                      ? "bg-red-100 ring-1 ring-red-500"
+                      : selected && !known
+                        ? "bg-sky-50"
+                        : "bg-white hover:bg-slate-50"
                 }`}
               >
                 <span className="flex items-start gap-3">
@@ -229,15 +329,15 @@ export default function PracticeView({ title, questions, durationMinutes, submit
                   </span>
                 </span>
                 {/* How many students chose each option appears once the question is answered */}
-                {result ? (
-                  <span className={`text-[11px] ${isRight ? "text-[#b08a5b]" : "text-slate-400"}`}>{result.feedback.percents[letter].toFixed(2)}%</span>
+                {known ? (
+                  <span className={`text-[11px] ${isRight ? "text-green-700" : isWrong ? "text-red-600" : "text-slate-400"}`}>{known.percents[letter].toFixed(2)}%</span>
                 ) : null}
               </button>
             );
           })}
         </div>
 
-        {question.type === "multiple" && !result ? (
+        {question.type === "multiple" && !result && !reviewing && !examRunning ? (
           <button
             suppressHydrationWarning
             type="button"
@@ -251,9 +351,25 @@ export default function PracticeView({ title, questions, durationMinutes, submit
 
         <div role="status" aria-live="polite">
           {error ? <p className="mt-4 rounded-lg bg-rose-50 p-3 text-xs text-rose-700">{error}</p> : null}
+          {submittingExam ? <p className="mt-4 text-xs text-slate-600">Checking your answers...</p> : null}
         </div>
 
-        {result ? (
+        {reviewing ? (
+          <p className="mt-6 text-sm font-semibold" data-testid="review-verdict">
+            <span className={!result ? "text-slate-600" : result.feedback.isCorrect ? "text-green-700" : "text-red-700"}>
+              {!result ? "Not answered" : result.feedback.isCorrect ? "Correct!" : "Incorrect"}
+            </span>
+            {result ? <span className="font-medium"> · Your answer: {result.selected.join(" and ")}</span> : null}
+            {known && !result?.feedback.isCorrect ? (
+              <span className="font-medium text-green-700">
+                {" "}
+                · Right {known.correct.length > 1 ? "options" : "option"}: {known.correct.join(" and ")}
+              </span>
+            ) : null}
+          </p>
+        ) : null}
+
+        {known ? (
           <div className="mt-6">
             <p className="flex items-center gap-2 text-xs text-slate-800">
               <span
@@ -265,8 +381,8 @@ export default function PracticeView({ title, questions, durationMinutes, submit
             </p>
 
             <p className="mt-5 text-[11px] text-slate-500">Explanation</p>
-            {result.feedback.explanation ? (
-              <RichText value={result.feedback.explanation} className="mt-3 max-w-2xl text-xs leading-relaxed text-slate-800" />
+            {known.explanation ? (
+              <RichText value={known.explanation} className="mt-3 max-w-2xl text-xs leading-relaxed text-slate-800" />
             ) : (
               <p className="mt-3 text-xs text-slate-500">No explanation was added for this question.</p>
             )}
@@ -274,13 +390,48 @@ export default function PracticeView({ title, questions, durationMinutes, submit
         ) : null}
       </section>
 
+      <dialog
+        ref={confirmRef}
+        onClose={() => setConfirmOpen(false)}
+        aria-labelledby="exam-submit-title"
+        className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-tint p-0 text-brand-950 shadow-2xl backdrop:bg-black/50"
+      >
+        <div className="p-6 text-center sm:p-8">
+          <h2 id="exam-submit-title" className="text-xl font-semibold">
+            Submit the module?
+          </h2>
+          <p className="mt-3 text-sm">
+            {(() => {
+              const left = questions.filter((q) => (draft[q.id]?.length ?? 0) === 0 && !answered[q.id]).length;
+              return left === 0 ? "You answered every question." : `${left} ${left === 1 ? "question is" : "questions are"} not answered.`;
+            })()}{" "}
+            After you submit, your answers are marked and you can review them.
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <button
+              suppressHydrationWarning
+              type="button"
+              onClick={() => setConfirmOpen(false)}
+              className="rounded-lg border border-accent bg-white px-6 py-2.5 text-xs font-semibold hover:bg-accent-soft"
+            >
+              Keep solving
+            </button>
+            <button
+              suppressHydrationWarning
+              type="button"
+              onClick={() => void submitExam()}
+              className="rounded-lg bg-accent px-6 py-2.5 text-xs font-semibold text-white hover:bg-accent-dark"
+            >
+              Submit
+            </button>
+          </div>
+        </div>
+      </dialog>
+
       <TestResult
         open={resultOpen}
         onClose={() => setResultOpen(false)}
-        onReview={() => {
-          goTo(0);
-          setResultOpen(false);
-        }}
+        onReview={() => void startReview()}
         onRetake={retake}
         canGrade
         correct={correctCount}
@@ -298,14 +449,26 @@ export default function PracticeView({ title, questions, durationMinutes, submit
         >
           Previous
         </button>
+        {/* Exam mode: the module can be submitted from any question, not only the last one */}
+        {examRunning && !isLast ? (
+          <button
+            suppressHydrationWarning
+            type="button"
+            disabled={sending || submittingExam}
+            onClick={() => setConfirmOpen(true)}
+            className={`${roundButtonClass} border border-[#5ec6e0] bg-white text-[#2a9db8] hover:bg-slate-50`}
+          >
+            Submit
+          </button>
+        ) : null}
         <button
           suppressHydrationWarning
           type="button"
-          disabled={sending}
-          onClick={() => (isLast ? setResultOpen(true) : goTo(index + 1))}
+          disabled={sending || submittingExam}
+          onClick={() => (isLast ? (examRunning ? setConfirmOpen(true) : setResultOpen(true)) : goTo(index + 1))}
           className={`${roundButtonClass} bg-[#5ec6e0] px-8 text-white hover:bg-[#46b5d1]`}
         >
-          {isLast ? "Finish" : "Next"}
+          {isLast ? (examRunning ? "Submit" : "Finish") : "Next"}
         </button>
       </div>
     </div>

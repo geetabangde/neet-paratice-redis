@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function SignupPage() {
   return (
-    <AuthShell title="Create your account" subtitle="Start practicing for NEET PG and FMGE">
+    <AuthShell title="Create your account">
       <SignupForm />
     </AuthShell>
   );

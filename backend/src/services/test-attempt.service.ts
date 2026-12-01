@@ -4,7 +4,7 @@ import type { OptionKey, QuestionType } from "./question.service";
 import { sameOptions } from "./student-practice.service";
 import { listSections, type TestSection } from "./test-section.service";
 import { negativeFor, type NegativeRatio } from "./test.service";
-import { hasPaidPlan, needsPaidPlan, PAID_PLAN_MESSAGE } from "./student-plan.service";
+import { hasPaidPlan, isTestUnlocked, needsPaidPlan, PAID_PLAN_MESSAGE } from "./student-plan.service";
 
 // A student takes a test once. The attempt starts when the student presses "Yes" on the start pop-up and the clock
 // runs on the SERVER: the deadline is started_at + the duration of the test, so closing the page or changing the
@@ -286,8 +286,11 @@ export async function startAttempt(testId: number, studentId: number): Promise<S
   );
   const test = tests[0];
   if (!test || test.status === "draft") return { ok: false, status: 404, message: "Test not found" };
-  // Mini and Subject tests need a paid plan. 402 = payment required. (A test already started stays open, see above.)
-  if (needsPaidPlan(test.kind) && !(await hasPaidPlan(studentId))) return { ok: false, status: 402, message: PAID_PLAN_MESSAGE };
+  // Mini and Subject tests are not free: they need an All Access plan, or this test must have been unlocked on its own.
+  // 402 = payment required. (A test already started stays open, see above.)
+  if (needsPaidPlan(test.kind) && !(await hasPaidPlan(studentId)) && !(await isTestUnlocked(studentId, testId))) {
+    return { ok: false, status: 402, message: PAID_PLAN_MESSAGE };
+  }
   if (test.started !== 1) return { ok: false, status: 409, message: "This test has not started yet." };
   if ((await loadQuestions(testId)).length === 0) return { ok: false, status: 409, message: "This test has no questions yet." };
 
@@ -318,8 +321,12 @@ export async function saveAttemptAnswer(attemptId: number, studentId: number, qu
     await grade(row);
     return { ok: false, status: 409, message: "Time is over. Your test was submitted." };
   }
-  const questions = await loadQuestions(row.testId);
-  const question = questions.find((q) => q.id === questionId);
+  // Only this one question is needed (an answer is saved on every tap, so loading the whole paper each time would be wasteful)
+  const [found] = await pool.query<(RowDataPacket & { type: QuestionType; sectionId: number | null })[]>(
+    "SELECT type, section_id AS sectionId FROM test_series_questions WHERE id = ? AND test_id = ? LIMIT 1",
+    [questionId, row.testId],
+  );
+  const question = found[0];
   if (!question) return { ok: false, status: 404, message: "This question is not in the test" };
   if (question.type === "single" && selected.length > 1) return { ok: false, status: 400, message: "Choose only one option for this question." };
 

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { SelectField, TextAreaField, TextField } from "@/components/ui/form-controls";
 import { Modal } from "@/components/ui/modal";
 import { createPlan, updatePlan } from "@/lib/plans-api";
-import type { ActiveStatus, Plan } from "@/types";
+import type { ActiveStatus, Plan, PlanKind } from "@/types";
 
 const FORM_ID = "plan-form";
 
@@ -36,7 +36,8 @@ function PlanForm({
 
   const [name, setName] = useState(plan?.name ?? "");
   const [price, setPrice] = useState(plan ? String(plan.price) : "");
-  const [durationMonths, setDurationMonths] = useState(plan ? String(plan.durationMonths) : "12");
+  const [kind, setKind] = useState<PlanKind>(plan?.kind ?? "all_access");
+  const [durationMonths, setDurationMonths] = useState(plan && plan.durationMonths > 0 ? String(plan.durationMonths) : "1");
   // One feature per line while typing
   const [features, setFeatures] = useState(plan ? plan.features.join("\n") : "");
   const [status, setStatus] = useState<ActiveStatus>(plan?.status ?? "active");
@@ -52,7 +53,8 @@ function PlanForm({
       found.name = "A plan with this name already exists.";
     }
     if (price === "" || Number(price) < 0 || !Number.isFinite(Number(price))) found.price = "Enter a price (0 for a free plan).";
-    if (!(Number(durationMonths) >= 1)) found.durationMonths = "Enter the duration in months.";
+    else if (kind === "single_test" && Number(price) < 1) found.price = "A single-test plan needs a price above 0.";
+    if (kind === "all_access" && !(Number(durationMonths) >= 1)) found.durationMonths = "Enter the duration in months.";
     if (featureList.length === 0) found.features = "Add at least one feature.";
     setErrors(found);
     if (Object.keys(found).length > 0) return;
@@ -60,7 +62,9 @@ function PlanForm({
     const values = {
       name: name.trim(),
       price: Math.round(Number(price)),
-      durationMonths: Math.round(Number(durationMonths)),
+      // A single-test plan has no duration
+      durationMonths: kind === "single_test" ? 0 : Math.round(Number(durationMonths)),
+      kind,
       features: featureList,
       status,
     };
@@ -87,8 +91,20 @@ function PlanForm({
   return (
     <form id={FORM_ID} onSubmit={onSubmit} noValidate className="grid gap-4 sm:grid-cols-2">
       <TextField label="Plan name" required value={name} onChange={(e) => setName(e.target.value)} error={errors.name} wrapperClassName="sm:col-span-2" />
+      <SelectField
+        label="Plan type"
+        value={kind}
+        onChange={(e) => setKind(e.target.value as PlanKind)}
+        hint={kind === "single_test" ? "The student pays this price to unlock ONE test that is not free (the student chooses the test)." : "Full access to the QBank and to every test, for the number of months below."}
+        wrapperClassName="sm:col-span-2"
+      >
+        <option value="all_access">All Access (full QBank and Test Series, for some months)</option>
+        <option value="single_test">Single test (unlocks one test)</option>
+      </SelectField>
       <TextField label="Price (₹)" required type="number" min={0} value={price} onChange={(e) => setPrice(e.target.value)} error={errors.price} />
-      <TextField label="Duration (months)" required type="number" min={1} value={durationMonths} onChange={(e) => setDurationMonths(e.target.value)} error={errors.durationMonths} />
+      {kind === "all_access" ? (
+        <TextField label="Duration (months)" required type="number" min={1} value={durationMonths} onChange={(e) => setDurationMonths(e.target.value)} error={errors.durationMonths} />
+      ) : null}
       <TextAreaField
         label="Features"
         required

@@ -1,8 +1,12 @@
 import type { Request, Response } from "express";
+import { cached } from "../services/cache.service";
+import { countGradedQuestions } from "../services/graded-practice.service";
+import { hasPaidPlan } from "../services/student-plan.service";
 import {
   MAX_QUESTIONS,
   createCustomModule,
   getCustomModule,
+  countCustomModuleQuestions,
   listPickerSubjects,
   type CustomModuleRequest,
 } from "../services/custom-module.service";
@@ -22,7 +26,14 @@ function studentIdOf(res: Response): number {
 // GET /api/student/custom-module/options  ->  the subjects and modules the student can choose from
 export async function customModuleOptionsHandler(_req: Request, res: Response): Promise<void> {
   try {
-    res.json({ success: true, message: "Options", data: { subjects: await listPickerSubjects() } });
+    // The list is the same for every student, and the question counts behind it are heavy to work out: it comes from the cache.
+    // Which modules are locked depends on the student (a module that is not free needs an All Access plan), so that is added here.
+    const [subjects, paid] = await Promise.all([cached("picker-subjects", 120, listPickerSubjects), hasPaidPlan(studentIdOf(res))]);
+    res.json({
+      success: true,
+      message: "Options",
+      data: { subjects: subjects.map((subject) => ({ ...subject, modules: subject.modules.map((module) => ({ ...module, locked: !paid && !module.isFree })) })) },
+    });
   } catch (error) {
     console.error("Custom module options failed:", error);
     res.status(500).json(FAILED);
@@ -41,8 +52,7 @@ function parseRequest(body: unknown): Parsed {
 
   if (data.difficulty !== "easy" && data.difficulty !== "medium" && data.difficulty !== "hard") return bad("Choose a difficulty level.");
 
-  if (data.source === "graded") return bad("This question source is not available yet.");
-  if (data.source !== "all" && data.source !== "qbank" && data.source !== "bookmarked") return bad("Choose where the questions come from.");
+  if (data.source !== "all" && data.source !== "qbank" && data.source !== "bookmarked" && data.source !== "graded") return bad("Choose where the questions come from.");
 
   const qbankRaw = typeof data.qbank === "object" && data.qbank !== null ? (data.qbank as Record<string, unknown>) : {};
   const qbank = { attempted: qbankRaw.attempted === true, incorrect: qbankRaw.incorrect === true, unattempted: qbankRaw.unattempted === true };
@@ -50,11 +60,20 @@ function parseRequest(body: unknown): Parsed {
     return bad("Choose at least one of Attempted, Incorrect or Unattempted.");
   }
 
+  // Graded Test MCQs: the questions of the student's submitted tests, by the student's own result in the test
+  const gradedRaw = typeof data.graded === "object" && data.graded !== null ? (data.graded as Record<string, unknown>) : {};
+  const graded = { correct: gradedRaw.correct === true, incorrect: gradedRaw.incorrect === true, unanswered: gradedRaw.unanswered === true };
+  if (data.source === "graded") {
+    if (!graded.correct && !graded.incorrect && !graded.unanswered) return bad("Choose at least one of Correct, Incorrect or Unanswered.");
+    // A test question has no subject or module: nothing to choose there
+    return { ok: true, value: { count, difficulty: data.difficulty, source: "graded", qbank, graded, moduleIds: [] } };
+  }
+
   const raw = data.moduleIds;
   const moduleIds = Array.isArray(raw) && raw.length >= 1 && raw.length <= 500 ? raw.map(toId) : null;
   if (!moduleIds || moduleIds.some((id) => id === null)) return bad("Choose at least one subject with a module.");
 
-  return { ok: true, value: { count, difficulty: data.difficulty, source: data.source, qbank, moduleIds: [...new Set(moduleIds as number[])] } };
+  return { ok: true, value: { count, difficulty: data.difficulty, source: data.source, qbank, graded, moduleIds: [...new Set(moduleIds as number[])] } };
 }
 
 // POST /api/student/custom-modules  ->  picks the questions, saves the module, and tells its id
@@ -65,9 +84,15 @@ export async function createCustomModuleHandler(req: Request, res: Response): Pr
     return;
   }
   try {
-    const made = await createCustomModule(studentIdOf(res), parsed.value);
+    const made = await createCustomModule(studentIdOf(res), parsed.value, await hasPaidPlan(studentIdOf(res)));
     if (!made) {
-      res.status(400).json({ success: false, message: parsed.value.source === "bookmarked" ? "You have no bookmarked questions in the chosen modules." : "No questions match your choices. Try other subjects, modules or settings." });
+      const message =
+        parsed.value.source === "bookmarked"
+          ? "You have no bookmarked questions in the chosen modules."
+          : parsed.value.source === "graded"
+            ? "No question of your tests matches your choices. Submit a test first, or choose other results."
+            : "No questions match your choices. Try other subjects, modules or settings.";
+      res.status(400).json({ success: false, message });
       return;
     }
     res.status(201).json({ success: true, message: "Custom module ready", data: { module: made } });
@@ -86,9 +111,23 @@ export async function getCustomModuleHandler(req: Request, res: Response): Promi
       res.status(404).json({ success: false, message: "Custom module not found" });
       return;
     }
-    res.json({ success: true, message: "Custom module", data: { module: { id: module.id, title: module.title }, questions: module.questions } });
+    res.json({ success: true, message: "Custom module", data: { module: { id: module.id, title: module.title, kind: module.kind }, questions: module.questions } });
   } catch (error) {
     console.error("Get custom module failed:", error);
+    res.status(500).json(FAILED);
+  }
+}
+
+// GET /api/student/custom-modules/counts
+// For every module the student may practise: how many questions it has by difficulty, for each kind of source. Nothing is saved.
+export async function customModuleCountsHandler(_req: Request, res: Response): Promise<void> {
+  try {
+    const studentId = studentIdOf(res);
+    const [modules, graded] = await Promise.all([countCustomModuleQuestions(studentId, await hasPaidPlan(studentId)), countGradedQuestions(studentId)]);
+    // graded: the questions of the tests the student has submitted, by the student's result in the test (they have no module)
+    res.json({ success: true, message: "Counts", data: { modules, graded } });
+  } catch (error) {
+    console.error("Count custom module questions failed:", error);
     res.status(500).json(FAILED);
   }
 }

@@ -1,9 +1,6 @@
 import type { Metadata } from "next";
 import DashboardShell from "@/components/dashboard/DashboardShell";
-import ModulesCompleted from "@/components/dashboard/ModulesCompleted";
-import PromoCard from "@/components/dashboard/PromoCard";
 import SubjectGrid from "@/components/dashboard/SubjectGrid";
-import { customModulePromo, modulesSummary, revisionPromo } from "@/data/dashboard";
 
 export const metadata: Metadata = {
   title: "Dashboard | HN QBank",
@@ -15,21 +12,12 @@ export const metadata: Metadata = {
 export default function DashboardPage() {
   return (
     <DashboardShell title="QBank Edition 8">
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
-        {/* On small screens the summary comes first, then the subjects */}
-        <aside aria-label="Summary" className="space-y-4 lg:order-2">
-          <ModulesCompleted completed={modulesSummary.completed} total={modulesSummary.total} />
-          <PromoCard promo={customModulePromo} variant="dark" />
-          <PromoCard promo={revisionPromo} variant="accent" />
-        </aside>
-
-        <section aria-labelledby="subjects-heading" className="lg:order-1">
-          <h1 id="subjects-heading" className="text-2xl font-bold">
-            Subjects
-          </h1>
-          <SubjectGrid />
-        </section>
-      </div>
+      <section aria-labelledby="subjects-heading">
+        <h1 id="subjects-heading" className="text-2xl font-bold">
+          Subjects
+        </h1>
+        <SubjectGrid />
+      </section>
     </DashboardShell>
   );
 }

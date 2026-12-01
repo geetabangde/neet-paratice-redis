@@ -5,6 +5,7 @@ import { useState } from "react";
 import { fetchSeriesTests, type SeriesTest, type TestKind } from "@/lib/studentContent";
 import { useStudentFetch } from "@/lib/useStudentFetch";
 import { ArrowRightIcon, ChevronDownIcon, ClockIcon, DocIcon, LockIcon } from "./icons";
+import UnlockTestDialog from "./UnlockTestDialog";
 
 type PatternFilter = "all" | SeriesTest["pattern"];
 
@@ -71,13 +72,17 @@ export default function TestSeriesView() {
     );
   }
 
-  return <TestSeriesList tests={state.data.tests} />;
+  return <TestSeriesList tests={state.data.tests} singleTestPrice={state.data.singleTestPrice} />;
 }
 
-function TestSeriesList({ tests }: { tests: SeriesTest[] }) {
+function TestSeriesList({ tests, singleTestPrice }: { tests: SeriesTest[]; singleTestPrice: number | null }) {
   const years = [...new Set(tests.map((t) => academicYear(t.startAt)))].sort().reverse();
   const [kind, setKind] = useState<TestKind>("grand");
   const [pattern, setPattern] = useState<PatternFilter>("all");
+  // The test the student is unlocking (the pay box is open for it)
+  const [unlocking, setUnlocking] = useState<SeriesTest | null>(null);
+  // Tests unlocked in this visit. The list is not loaded again (that would take the student back to the first tab): they just show as open.
+  const [unlockedNow, setUnlockedNow] = useState<number[]>([]);
   const [year, setYear] = useState(years[0] ?? "");
   // Read once when the list opens
   const [now] = useState(() => Date.now());
@@ -169,6 +174,7 @@ function TestSeriesList({ tests }: { tests: SeriesTest[] }) {
               const end = parts(test.endAt);
               const upcoming = toTime(test.startAt) > now;
               const ended = test.status === "completed" || toTime(test.endAt) < now;
+              const locked = test.locked && !unlockedNow.includes(test.id);
               return (
                 <li key={test.id} className="flex flex-wrap items-center gap-3 rounded-xl bg-white p-3 sm:flex-nowrap sm:gap-4">
                   <div className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-md bg-accent-soft leading-tight">
@@ -196,16 +202,18 @@ function TestSeriesList({ tests }: { tests: SeriesTest[] }) {
                     </p>
                   </div>
                   <div className="ml-auto flex shrink-0 flex-col items-end gap-2">
-                    {test.locked ? (
+                    {locked ? (
                       <>
-                        <Link
-                          href="/dashboard/plans"
+                        <button
+                          suppressHydrationWarning
+                          type="button"
+                          onClick={() => setUnlocking(test)}
                           className="inline-flex items-center gap-2 rounded-lg border border-accent bg-white px-5 py-2 text-xs font-semibold hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                         >
                           <LockIcon className="h-4 w-4" />
-                          Unlock
-                        </Link>
-                        <span className="text-[10px] text-slate-500">Needs a plan</span>
+                          {singleTestPrice !== null ? `Unlock ₹${singleTestPrice}` : "Unlock"}
+                        </button>
+                        <span className="text-[10px] text-slate-500">Not free</span>
                       </>
                     ) : upcoming ? (
                       <span className="rounded-md bg-accent-soft px-5 py-2 text-xs font-medium">Coming soon</span>
@@ -224,6 +232,8 @@ function TestSeriesList({ tests }: { tests: SeriesTest[] }) {
           <p className="mt-4 rounded-xl bg-white p-6 text-center text-sm text-slate-600">No tests here yet.</p>
         )}
       </div>
+
+      <UnlockTestDialog test={unlocking} price={singleTestPrice} onClose={() => setUnlocking(null)} onUnlocked={(testId) => setUnlockedNow((prev) => [...prev, testId])} />
     </>
   );
 }

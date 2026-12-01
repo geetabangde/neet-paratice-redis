@@ -112,7 +112,7 @@ export function PlansView() {
                     <span className="text-4xl font-semibold tracking-tight text-slate-900">
                       {plan.price === 0 ? "Free" : formatCurrency(plan.price)}
                     </span>
-                    <span className="text-sm text-slate-500">/ {plural(plan.durationMonths, "month")}</span>
+                    <span className="text-sm text-slate-500">/ {plan.kind === "single_test" ? "1 test" : plural(plan.durationMonths, "month")}</span>
                   </p>
 
                   <ul className="mt-5 flex-1 space-y-2.5">

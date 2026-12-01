@@ -33,6 +33,26 @@ export function cleanRich(value: string): string {
   return plainText(clean) === "" && !/<table[\s>]/i.test(clean) ? "" : clean;
 }
 
+// Cleans options and explanations that were stored before every write went through cleanRich (the bulk import used to save
+// them as they came). Only rows that contain a "<" are looked at, and only rows that change are written. Safe to run again.
+export async function sanitizeStoredRichText(): Promise<number> {
+  const fields = ["option_a", "option_b", "option_c", "option_d", "explanation"] as const;
+  const anyTag = fields.map((field) => `${field} LIKE '%<%'`).join(" OR ");
+  let changed = 0;
+  for (const table of ["questions", "test_series_questions"]) {
+    const [rows] = await pool.query<(RowDataPacket & Record<(typeof fields)[number] | "id", string | number>)[]>(
+      `SELECT id, ${fields.join(", ")} FROM ${table} WHERE ${anyTag}`,
+    );
+    for (const row of rows) {
+      const cleaned = fields.map((field) => cleanRich(String(row[field])));
+      if (fields.every((field, index) => cleaned[index] === row[field])) continue;
+      await pool.query(`UPDATE ${table} SET ${fields.map((field) => `${field} = ?`).join(", ")} WHERE id = ?`, [...cleaned, row.id]);
+      changed += 1;
+    }
+  }
+  return changed;
+}
+
 // The option columns used to be VARCHAR(500), too small for HTML. This makes them TEXT in both question tables.
 // It does nothing when they already are. Safe to run again.
 export async function migrateOptionColumns(): Promise<number> {

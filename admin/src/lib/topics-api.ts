@@ -14,7 +14,8 @@ function toTopic(topic: ApiTopic): Topic {
 }
 
 // A topic is made inside a module; the server works out the subject from it
-type TopicFields = Pick<Topic, "moduleId" | "name" | "durationMinutes" | "status">;
+// (imageToken: null takes the picture away when a topic is updated)
+type TopicFields = Pick<Topic, "moduleId" | "name" | "durationMinutes" | "status"> & Partial<Pick<Topic, "imageName" | "imageToken">>;
 
 async function mapTopic(request: Promise<ApiResult<{ topic: ApiTopic }>>): Promise<ApiResult<Topic>> {
   const result = await request;

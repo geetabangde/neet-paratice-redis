@@ -8,6 +8,7 @@ import {
   replacePlan,
   type Plan,
   type PlanInput,
+  type PlanKind,
   type PlanStatus,
 } from "../services/plan.service";
 
@@ -44,7 +45,14 @@ function parseFields(body: unknown): Parsed {
     }
     value.price = price;
   }
-  if (data.durationMonths !== undefined) {
+  if (data.kind !== undefined) {
+    if (data.kind !== "all_access" && data.kind !== "single_test") return bad("Plan type must be all_access or single_test");
+    value.kind = data.kind as PlanKind;
+  }
+  if (value.kind === "single_test") {
+    // A single-test plan unlocks one test: it has no duration
+    value.durationMonths = 0;
+  } else if (data.durationMonths !== undefined) {
     const months = toId(data.durationMonths);
     if (months === null || months > MAX_MONTHS) return bad(`Duration must be a whole number of months, from 1 to ${MAX_MONTHS}`);
     value.durationMonths = months;
@@ -71,6 +79,8 @@ function problemWith(plan: Partial<PlanInput>): string | null {
   if (!plan.name) return "Enter the plan name";
   if (plan.price === undefined) return "Enter a price (0 for a free plan)";
   if (plan.durationMonths === undefined) return "Enter the duration in months";
+  if ((plan.kind ?? "all_access") === "all_access" && plan.durationMonths < 1) return "Enter the duration in months";
+  if (plan.kind === "single_test" && plan.price < 1) return "A single-test plan needs a price above 0";
   if (!plan.features || plan.features.length === 0) return "Add at least one feature";
   return null;
 }
@@ -110,7 +120,7 @@ export async function createPlanHandler(req: Request, res: Response): Promise<vo
     res.status(400).json({ success: false, message: parsed.message });
     return;
   }
-  const plan: Partial<PlanInput> = { status: "active", ...parsed.value };
+  const plan: Partial<PlanInput> = { status: "active", kind: "all_access", ...parsed.value };
   const problem = problemWith(plan);
   if (problem) {
     res.status(400).json({ success: false, message: problem });

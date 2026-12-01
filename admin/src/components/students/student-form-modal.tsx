@@ -89,7 +89,7 @@ function StudentForm({ student, onSaved, onSavingChange }: { student: Student; o
       </SelectField>
       <SelectField label="Subscription plan" value={planId} onChange={(e) => setPlanId(e.target.value)}>
         <option value="">No plan</option>
-        {plans.items.map((plan) => (
+        {plans.items.filter((plan) => plan.kind !== "single_test").map((plan) => (
           <option key={plan.id} value={plan.id}>
             {plan.name}
           </option>

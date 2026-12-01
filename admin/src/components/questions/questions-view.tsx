@@ -2,7 +2,7 @@
 
 import { FileQuestion, ImageIcon, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { deleteQuestion } from "@/lib/questions-api";
 import { PageHeader } from "@/components/common/page-header";
 import { ListCard } from "@/components/common/list-card";
@@ -50,10 +50,14 @@ export function QuestionsView({
   const [status, setStatus] = useState<StatusFilter>("all");
   const [deleting, setDeleting] = useState<Question | null>(null);
 
-  useEffect(() => {
+  // When the address changes (a link from a subject or topic), the filters follow it. Done while rendering rather than in an
+  // effect: React allows setting state this way when it is guarded, and it saves an extra render pass.
+  const [syncedWith, setSyncedWith] = useState({ initialSubject, initialTopic });
+  if (syncedWith.initialSubject !== initialSubject || syncedWith.initialTopic !== initialTopic) {
+    setSyncedWith({ initialSubject, initialTopic });
     if (initialSubject && initialSubject !== "all") setSubjectFilter(initialSubject);
     if (initialTopic && initialTopic !== "all") setTopicFilter(initialTopic);
-  }, [initialSubject, initialTopic]);
+  }
 
   async function confirmDelete(question: Question) {
     const result = await deleteQuestion(question.id);

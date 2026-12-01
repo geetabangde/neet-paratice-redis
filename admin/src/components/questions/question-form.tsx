@@ -3,7 +3,7 @@
 import { ArrowLeft, Save, Send } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { PageHeader } from "@/components/common/page-header";
 import { useAdminStore } from "@/components/providers/admin-store-provider";
 import { useToast } from "@/components/providers/toast-provider";
@@ -117,8 +117,8 @@ export function QuestionForm({
     }
     const topic = initialTopicId ? topics.items.find((t) => t.id === initialTopicId) : undefined;
     const resolvedModuleId = initialModuleId || topic?.moduleId || "";
-    const module = resolvedModuleId ? modules.items.find((m) => m.id === resolvedModuleId) : undefined;
-    const resolvedSubjectId = initialSubjectId || topic?.subjectId || module?.subjectId || "";
+    const initialModule = resolvedModuleId ? modules.items.find((m) => m.id === resolvedModuleId) : undefined;
+    const resolvedSubjectId = initialSubjectId || topic?.subjectId || initialModule?.subjectId || "";
     return {
       ...emptyValues,
       subjectId: resolvedSubjectId,
@@ -127,15 +127,25 @@ export function QuestionForm({
     };
   });
 
-  useEffect(() => {
-    if (question) return;
-    if (initialSubjectId || initialModuleId || initialTopicId) {
+  // A new question opened from a subject, module or topic starts with that choice filled in. The lists may arrive after the
+  // form opens, so the choice is worked out again whenever they (or the address) change. This is done while rendering, not in
+  // an effect: React allows setting state this way when it is guarded, and it avoids an extra render pass.
+  const [syncedWith, setSyncedWith] = useState({ topicItems: topics.items, moduleItems: modules.items, initialSubjectId, initialModuleId, initialTopicId });
+  if (
+    syncedWith.topicItems !== topics.items ||
+    syncedWith.moduleItems !== modules.items ||
+    syncedWith.initialSubjectId !== initialSubjectId ||
+    syncedWith.initialModuleId !== initialModuleId ||
+    syncedWith.initialTopicId !== initialTopicId
+  ) {
+    setSyncedWith({ topicItems: topics.items, moduleItems: modules.items, initialSubjectId, initialModuleId, initialTopicId });
+    if (!question && (initialSubjectId || initialModuleId || initialTopicId)) {
       setValues((prev) => {
         if (prev.text || (prev.subjectId && prev.topicId)) return prev;
         const topic = initialTopicId ? topics.items.find((t) => t.id === initialTopicId) : undefined;
         const resolvedModuleId = initialModuleId || topic?.moduleId || prev.moduleId;
-        const module = resolvedModuleId ? modules.items.find((m) => m.id === resolvedModuleId) : undefined;
-        const resolvedSubjectId = initialSubjectId || topic?.subjectId || module?.subjectId || prev.subjectId;
+        const initialModule = resolvedModuleId ? modules.items.find((m) => m.id === resolvedModuleId) : undefined;
+        const resolvedSubjectId = initialSubjectId || topic?.subjectId || initialModule?.subjectId || prev.subjectId;
         return {
           ...prev,
           subjectId: resolvedSubjectId || prev.subjectId,
@@ -144,7 +154,7 @@ export function QuestionForm({
         };
       });
     }
-  }, [initialSubjectId, initialModuleId, initialTopicId, topics.items, modules.items, question]);
+  }
   const [image, setImage] = useState<ChosenImage | null>(
     question?.imageToken ? { name: question.imageName || "Question image", previewUrl: imageUrl(question.imageToken), token: question.imageToken } : null,
   );

@@ -1,4 +1,4 @@
-// Creates the "plans" tables and adds the five starter plans. Run with: npm run seed:plans
+// Creates the "plans" tables and adds the starter plans (Single Test and the All Access plans). Run with: npm run seed:plans
 // Safe to run again: a plan whose name already exists is skipped. Edit the prices in the admin panel afterwards.
 import "dotenv/config";
 import { pool } from "../config/db";

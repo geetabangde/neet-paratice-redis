@@ -20,7 +20,8 @@ export function toEditorHtml(value: string): string {
 export function plainText(value: string): string {
   if (!looksLikeHtml(value)) return value.trim();
   if (typeof document === "undefined") return value.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
-  const holder = document.createElement("div");
-  holder.innerHTML = value;
-  return (holder.textContent ?? "").replace(/\s+/g, " ").trim();
+  // DOMParser builds an inert document: nothing in it loads or runs. (Setting innerHTML on an element, even one that is not on
+  // the page, would still start loading an <img> and run its onerror.)
+  const parsed = new DOMParser().parseFromString(value, "text/html");
+  return (parsed.body.textContent ?? "").replace(/\s+/g, " ").trim();
 }

@@ -5,17 +5,21 @@ import { useCallback } from "react";
 import { fetchCustomModule } from "@/lib/studentContent";
 import { useStudentFetch } from "@/lib/useStudentFetch";
 import PracticeView from "./PracticeView";
+import { useRevealAnswers } from "./useRevealAnswers";
 import { useSubmitAnswer } from "./useSubmitAnswer";
 import { useToggleBookmark } from "./useToggleBookmark";
 
 const messageClass = "rounded-xl bg-white p-6 text-sm text-slate-600";
 
 // Solving a custom module: its saved questions, answered the same way as in a topic practice
-export default function CustomModuleSolve({ id }: { id: string }) {
+export default function CustomModuleSolve({ id, mode = "regular" }: { id: string; mode?: "regular" | "exam" }) {
   // useCallback keeps the same function between renders, so the page loads once, not on every render
   const load = useCallback((token: string) => fetchCustomModule(token, id), [id]);
   const { state, reload } = useStudentFetch(load);
-  const submit = useSubmitAnswer();
+  // A graded module has questions of tests: they are answered and revealed through other addresses, and can not be bookmarked
+  const kind = state.status === "ready" ? state.data.module.kind : "qbank";
+  const submit = useSubmitAnswer(kind);
+  const reveal = useRevealAnswers(kind);
   const toggleBookmark = useToggleBookmark();
 
   if (state.status === "loading") {
@@ -66,5 +70,15 @@ export default function CustomModuleSolve({ id }: { id: string }) {
     );
   }
 
-  return <PracticeView key={module.id} title="Custom Module" questions={questions} submit={submit} toggleBookmark={toggleBookmark} />;
+  return (
+    <PracticeView
+      key={module.id}
+      title={module.kind === "graded" ? "Graded Test MCQs" : "Custom Module"}
+      questions={questions}
+      mode={mode}
+      submit={submit}
+      reveal={reveal}
+      toggleBookmark={module.kind === "graded" ? undefined : toggleBookmark}
+    />
+  );
 }

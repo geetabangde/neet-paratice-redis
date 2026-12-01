@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { checkDatabase } from "../config/db";
+import { isRedisConfigured, pingRedis } from "../config/redis";
 
 export const healthRouter = Router();
 
@@ -16,4 +17,14 @@ healthRouter.get("/db", async (_req, res) => {
     console.error("Database health check failed:", error);
     res.status(503).json({ success: false, message: "Database connection failed" });
   }
+});
+
+// GET /api/health/redis: Redis is optional, so "not set up" is a normal answer (200), a Redis that is set up but silent is a 503
+healthRouter.get("/redis", async (_req, res) => {
+  if (!isRedisConfigured()) {
+    res.json({ success: true, message: "Redis is not set up (REDIS_URL is empty). The site works without it." });
+    return;
+  }
+  if (await pingRedis()) res.json({ success: true, message: "Redis connected successfully" });
+  else res.status(503).json({ success: false, message: "Redis connection failed" });
 });

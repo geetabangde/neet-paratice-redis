@@ -6,6 +6,8 @@ import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
 import { SelectField, TextField } from "@/components/ui/form-controls";
 import { Modal } from "@/components/ui/modal";
+import { ImageUpload, type ChosenImage } from "@/components/questions/image-upload";
+import { imageUrl, uploadQuestionImage } from "@/lib/images-api";
 import { createTopic, updateTopic } from "@/lib/topics-api";
 import type { ActiveStatus, Module, Topic } from "@/types";
 
@@ -39,6 +41,11 @@ function TopicForm({
   const [nameError, setNameError] = useState<string>();
   const [durationError, setDurationError] = useState<string>();
   const [formError, setFormError] = useState<string>();
+  // The topic's picture. A file chosen now is uploaded when the topic is saved.
+  const [image, setImage] = useState<ChosenImage | null>(
+    topic?.imageToken ? { name: topic.imageName || "Topic image", previewUrl: imageUrl(topic.imageToken), token: topic.imageToken } : null,
+  );
+  const [imageError, setImageError] = useState<string>();
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -52,7 +59,20 @@ function TopicForm({
 
     setFormError(undefined);
     onSavingChange(true);
-    const fields = { moduleId, name: trimmed, durationMinutes: minutes, status };
+
+    // A picture chosen just now is uploaded first: the topic then keeps its token
+    let imageToken = image?.token ?? null;
+    if (image?.file) {
+      const uploaded = await uploadQuestionImage(image.file);
+      if (!uploaded.ok) {
+        onSavingChange(false);
+        setImageError(uploaded.message);
+        return;
+      }
+      imageToken = uploaded.data.token;
+    }
+
+    const fields = { moduleId, name: trimmed, durationMinutes: minutes, status, imageName: imageToken ? (image?.name ?? "") : "", imageToken };
     const result = topic ? await updateTopic(topic.id, fields) : await createTopic(fields);
     onSavingChange(false);
 
@@ -111,6 +131,12 @@ function TopicForm({
         <option value="inactive">Inactive</option>
       </SelectField>
 
+      <div>
+        <p className="mb-1.5 text-sm font-medium text-slate-700">Topic image</p>
+        <ImageUpload id="topic-image" noun="topic" value={image} onChange={setImage} error={imageError} onError={setImageError} />
+        <p className="mt-1.5 text-xs text-slate-500">Shown on the card of this topic on the student site. Without one, the student site shows the picture of the subject.</p>
+      </div>
+
       {formError ? (
         <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
           {formError}
@@ -137,7 +163,7 @@ export function TopicFormModal({
       open={state !== null}
       onClose={onClose}
       title={editing ? "Edit topic" : "Add topic"}
-      description={editing ? "Change the topic's name, module or status." : "Create a topic inside a module."}
+      description={editing ? "Change the topic's name, image, module or status." : "Create a topic inside a module."}
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={saving}>

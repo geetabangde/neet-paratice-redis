@@ -9,6 +9,8 @@ type SubjectPickerProps = {
   selected: Record<number, number[]>;
   onToggleSubject: (subject: PickerSubject) => void;
   onToggleModule: (subject: PickerSubject, moduleId: number) => void;
+  // How many MCQs to show for a module (the ones that match the choices made so far). Default: all of its questions.
+  countFor?: (module: PickerSubject["modules"][number]) => number;
 };
 
 // A subject has its picture when one was designed for it, otherwise a letter badge
@@ -23,7 +25,7 @@ function SubjectPicture({ icon, name, size }: { icon: string | null; name: strin
   );
 }
 
-export default function SubjectPicker({ subjects, selected, onToggleSubject, onToggleModule }: SubjectPickerProps) {
+export default function SubjectPicker({ subjects, selected, onToggleSubject, onToggleModule, countFor }: SubjectPickerProps) {
   // Two columns, filled one subject at a time from left to right
   const columns = [subjects.filter((_, index) => index % 2 === 0), subjects.filter((_, index) => index % 2 === 1)];
 
@@ -36,6 +38,8 @@ export default function SubjectPicker({ subjects, selected, onToggleSubject, onT
             const ticked = selected[subject.id];
             const isSelected = ticked !== undefined;
             const hasModules = subject.modules.length > 0;
+            // At least one module the student may choose (the others need an All Access plan)
+            const hasOpen = subject.modules.some((m) => !m.locked);
 
             return (
               <div key={subject.id} className={`rounded-xl p-4 ${look.toneClass}`}>
@@ -44,12 +48,13 @@ export default function SubjectPicker({ subjects, selected, onToggleSubject, onT
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-base font-semibold">{subject.name}</span>
                     {!hasModules ? <span className="block text-[11px] text-slate-700">No modules yet</span> : null}
+                    {hasModules && !hasOpen ? <span className="block text-[11px] text-slate-700">🔒 Needs an All Access plan</span> : null}
                   </span>
                   <input
                     suppressHydrationWarning
                     type="checkbox"
                     checked={isSelected}
-                    disabled={!hasModules}
+                    disabled={!hasOpen}
                     onChange={() => onToggleSubject(subject)}
                     aria-label={`Choose ${subject.name}`}
                     className="h-4 w-4 accent-accent"
@@ -63,11 +68,12 @@ export default function SubjectPicker({ subjects, selected, onToggleSubject, onT
                   >
                     {subject.modules.map((module) => (
                       <li key={module.id}>
-                        <label className="flex cursor-pointer items-center gap-3 rounded-lg bg-white p-1.5 pr-3">
+                        <label className={`flex items-center gap-3 rounded-lg bg-white p-1.5 pr-3 ${module.locked ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}>
                           <input
                             suppressHydrationWarning
                             type="checkbox"
                             checked={ticked.includes(module.id)}
+                            disabled={module.locked}
                             onChange={() => onToggleModule(subject, module.id)}
                             className="h-3.5 w-3.5 shrink-0 accent-accent"
                           />
@@ -78,7 +84,8 @@ export default function SubjectPicker({ subjects, selected, onToggleSubject, onT
                             <span className="block truncate text-sm font-semibold">{module.name}</span>
                             <span className="mt-0.5 flex items-center gap-1 text-xs text-slate-700">
                               <DocIcon className="h-3.5 w-3.5" />
-                              {module.questionCount} MCQs
+                              {countFor ? countFor(module) : module.questionCount} MCQs
+                              {module.locked ? <span className="ml-1 font-semibold text-accent-dark">🔒 All Access</span> : null}
                             </span>
                           </span>
                         </label>

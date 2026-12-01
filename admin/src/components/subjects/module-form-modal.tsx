@@ -4,8 +4,10 @@ import { useState, type FormEvent } from "react";
 import { useAdminStore } from "@/components/providers/admin-store-provider";
 import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
-import { SelectField, TextField } from "@/components/ui/form-controls";
+import { Checkbox, SelectField, TextField } from "@/components/ui/form-controls";
 import { Modal } from "@/components/ui/modal";
+import { ImageUpload, type ChosenImage } from "@/components/questions/image-upload";
+import { imageUrl, uploadQuestionImage } from "@/lib/images-api";
 import { createModule, updateModule } from "@/lib/modules-api";
 import type { ActiveStatus, Module, Subject } from "@/types";
 
@@ -30,8 +32,15 @@ function ModuleForm({
 
   const [name, setName] = useState(module?.name ?? "");
   const [status, setStatus] = useState<ActiveStatus>(module?.status ?? "active");
+  // Free for every student, or only for students with an All Access plan
+  const [isFree, setIsFree] = useState(module?.isFree ?? false);
   const [nameError, setNameError] = useState<string>();
   const [formError, setFormError] = useState<string>();
+  // The module's picture. A file chosen now is uploaded when the module is saved.
+  const [image, setImage] = useState<ChosenImage | null>(
+    module?.imageToken ? { name: module.imageName || "Module image", previewUrl: imageUrl(module.imageToken), token: module.imageToken } : null,
+  );
+  const [imageError, setImageError] = useState<string>();
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -40,9 +49,23 @@ function ModuleForm({
 
     setFormError(undefined);
     onSavingChange(true);
+
+    // A picture chosen just now is uploaded first: the module then keeps its token
+    let imageToken = image?.token ?? null;
+    if (image?.file) {
+      const uploaded = await uploadQuestionImage(image.file);
+      if (!uploaded.ok) {
+        onSavingChange(false);
+        setImageError(uploaded.message);
+        return;
+      }
+      imageToken = uploaded.data.token;
+    }
+    const imageFields = { imageName: imageToken ? (image?.name ?? "") : "", imageToken, isFree };
+
     const result = module
-      ? await updateModule(module.id, { name: trimmed, status })
-      : await createModule({ subjectId: subject.id, name: trimmed, status });
+      ? await updateModule(module.id, { name: trimmed, status, ...imageFields })
+      : await createModule({ subjectId: subject.id, name: trimmed, status, ...imageFields });
     onSavingChange(false);
 
     if (!result.ok) {
@@ -79,6 +102,19 @@ function ModuleForm({
         <option value="inactive">Inactive</option>
       </SelectField>
 
+      <Checkbox
+        label="Free for every student"
+        description="A module that is not free can be practised only by students with an All Access plan. Its topics show a lock to the others."
+        checked={isFree}
+        onChange={(e) => setIsFree(e.target.checked)}
+      />
+
+      <div>
+        <p className="mb-1.5 text-sm font-medium text-slate-700">Module image</p>
+        <ImageUpload id="module-image" noun="module" value={image} onChange={setImage} error={imageError} onError={setImageError} />
+        <p className="mt-1.5 text-xs text-slate-500">Shown next to the module name on the student site. Without one, the student site shows the picture of the subject.</p>
+      </div>
+
       {formError ? (
         <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
           {formError}
@@ -97,7 +133,7 @@ export function ModuleFormModal({ subject, state, onClose }: { subject: Subject;
       open={state !== null}
       onClose={onClose}
       title={editing ? "Edit module" : "Add module"}
-      description={editing ? "Change the module's name or status." : `Create a module inside ${subject.name}.`}
+      description={editing ? "Change the module's name, image, status or whether it is free." : `Create a module inside ${subject.name}.`}
       footer={
         <>
           <Button variant="outline" onClick={onClose} disabled={saving}>

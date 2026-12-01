@@ -103,7 +103,6 @@ export function TestsView() {
         );
       },
     },
-    { key: "pattern", header: "Pattern", hideBelow: "lg", cell: (test) => test.pattern },
     { key: "marks", header: "Marks", align: "right", cell: (test) => testTotals(test).totalMarks },
     { key: "duration", header: "Duration", cell: (test) => `${test.durationMinutes} min` },
     { key: "negative", header: "Negative", hideOnMobile: true, hideBelow: "xl", cell: (test) => `${test.negativeRatio} (−${test.negativeMarking})` },

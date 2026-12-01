@@ -10,6 +10,7 @@ import {
   type TopicInput,
   type TopicStatus,
 } from "../services/topic.service";
+import { imageExists, isImageToken } from "../services/image.service";
 
 type Validation = { ok: true; value: Partial<TopicInput> } | { ok: false; message: string };
 
@@ -21,7 +22,7 @@ function toId(raw: unknown): number | null {
 
 // With partial = false the module is required (create); with partial = true only the fields that
 // were sent are checked (update).
-function validate(body: unknown, partial: boolean): Validation {
+async function validate(body: unknown, partial: boolean): Promise<Validation> {
   if (typeof body !== "object" || body === null) return { ok: false, message: "Send the topic details as JSON" };
   const data = body as Record<string, unknown>;
   const value: Partial<TopicInput> = {};
@@ -48,6 +49,19 @@ function validate(body: unknown, partial: boolean): Validation {
     value.status = data.status as TopicStatus;
   } else if (!partial) {
     value.status = "active";
+  }
+  // The picture of the topic: imageToken (from POST /api/admin/images) and the file name. Not sent = no change.
+  // null or "" = no picture (on update: take the picture away).
+  if (data.imageToken !== undefined) {
+    if (data.imageToken === null || data.imageToken === "") {
+      value.imageToken = null;
+      value.imageName = "";
+    } else {
+      if (!isImageToken(data.imageToken)) return { ok: false, message: "The image is not valid. Upload it again." };
+      if (!(await imageExists(data.imageToken))) return { ok: false, message: "The image was not found. Upload it again." };
+      value.imageToken = data.imageToken;
+      value.imageName = typeof data.imageName === "string" ? data.imageName.trim().slice(0, 255) : "";
+    }
   }
   return { ok: true, value };
 }
@@ -105,7 +119,7 @@ export async function getTopicHandler(req: Request, res: Response): Promise<void
 }
 
 export async function createTopicHandler(req: Request, res: Response): Promise<void> {
-  const checked = validate(req.body, false);
+  const checked = await validate(req.body, false);
   if (!checked.ok) {
     res.status(400).json({ success: false, message: checked.message });
     return;
@@ -129,7 +143,7 @@ export async function updateTopicHandler(req: Request, res: Response): Promise<v
     res.status(404).json(NOT_FOUND);
     return;
   }
-  const checked = validate(req.body, true);
+  const checked = await validate(req.body, true);
   if (!checked.ok) {
     res.status(400).json({ success: false, message: checked.message });
     return;

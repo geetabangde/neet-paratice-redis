@@ -56,12 +56,13 @@ function readSignup(data: Record<string, unknown>): Checked<SignupDetails> {
   const email = typeof data.email === "string" ? data.email.trim().toLowerCase() : "";
   if (!email || email.length > 190 || !EMAIL_PATTERN.test(email)) return { ok: false, message: "Enter a valid email address." };
 
-  if (typeof data.exam !== "string" || !(EXAMS as readonly string[]).includes(data.exam)) {
-    return { ok: false, message: "Choose the exam you are preparing for." };
+  // The signup form no longer asks for the exam: a new student starts as "NEET PG" (an admin can change it)
+  if (data.exam !== undefined && (typeof data.exam !== "string" || !(EXAMS as readonly string[]).includes(data.exam))) {
+    return { ok: false, message: "Choose NEET PG or FMGE." };
   }
   if (data.terms !== true) return { ok: false, message: "Please accept the Terms of Use to continue." };
 
-  return { ok: true, value: { name, mobile: mobile.value, email, exam: data.exam as Exam } };
+  return { ok: true, value: { name, mobile: mobile.value, email, exam: (data.exam as Exam | undefined) ?? "NEET PG" } };
 }
 
 // Creates and "sends" the OTP, then answers the request. In demo mode the OTP is part of the answer.

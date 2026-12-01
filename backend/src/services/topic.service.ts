@@ -12,6 +12,10 @@ export interface Topic {
   name: string;
   durationMinutes: number;
   status: TopicStatus;
+  // A picture of the topic, shown on the student site on the topic's card. The picture is kept in the database (see
+  // image.service.ts); the topic keeps its token, shown at /api/images/<token>. null = no picture.
+  imageName: string;
+  imageToken: string | null;
 }
 
 interface TopicRow extends RowDataPacket, Topic {}
@@ -21,10 +25,13 @@ export interface TopicInput {
   name: string;
   durationMinutes?: number;
   status: TopicStatus;
+  imageName?: string;
+  imageToken?: string | null;
 }
 
 // "subject_id AS subjectId" gives the API camelCase names while MySQL keeps snake_case
-const COLUMNS = "id, subject_id AS subjectId, module_id AS moduleId, name, duration_minutes AS durationMinutes, status";
+const COLUMNS =
+  "id, subject_id AS subjectId, module_id AS moduleId, name, duration_minutes AS durationMinutes, status, image_name AS imageName, image_token AS imageToken";
 
 // A name can be used only once inside the same module. Deleting a module deletes its topics (ON DELETE CASCADE).
 // An older database is changed to this shape by migrateTopicsToModules (npm run db:setup).
@@ -36,6 +43,8 @@ export const CREATE_TOPICS_TABLE = `
     name             VARCHAR(150) NOT NULL,
     duration_minutes SMALLINT UNSIGNED NOT NULL DEFAULT 15,
     status           ENUM('active','inactive') NOT NULL DEFAULT 'active',
+    image_name       VARCHAR(255) NOT NULL DEFAULT '',
+    image_token      CHAR(32) NULL,
     created_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
@@ -89,6 +98,7 @@ export async function listTopics(filter: { subjectId?: number; moduleId?: number
   } catch (error) {
     if (errno(error) === 1054) {
       await migrateTopicDuration();
+      await migrateTopicImage();
       const [rows] = await pool.query<TopicRow[]>(`SELECT ${COLUMNS} FROM topics ${where} ORDER BY id ASC`, values);
       return rows;
     }
@@ -103,6 +113,7 @@ export async function getTopic(id: number): Promise<Topic | null> {
   } catch (error) {
     if (errno(error) === 1054) {
       await migrateTopicDuration();
+      await migrateTopicImage();
       const [rows] = await pool.query<TopicRow[]>(`SELECT ${COLUMNS} FROM topics WHERE id = ? LIMIT 1`, [id]);
       return rows[0] ?? null;
     }
@@ -115,9 +126,10 @@ export async function createTopic(input: TopicInput): Promise<Topic> {
   const subjectId = await subjectOfModule(input.moduleId);
   if (subjectId === null) throw new TopicModuleError("missing");
   const duration = input.durationMinutes ?? 15;
+  const imageToken = input.imageToken ?? null;
   const [result] = await pool.query<ResultSetHeader>(
-    "INSERT INTO topics (subject_id, module_id, name, duration_minutes, status) VALUES (?, ?, ?, ?, ?)",
-    [subjectId, input.moduleId, input.name, duration, input.status],
+    "INSERT INTO topics (subject_id, module_id, name, duration_minutes, status, image_name, image_token) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    [subjectId, input.moduleId, input.name, duration, input.status, imageToken ? (input.imageName ?? "") : "", imageToken],
   );
   const created = await getTopic(result.insertId);
   if (!created) throw new Error("Topic was inserted but could not be read back");
@@ -138,14 +150,19 @@ export async function updateTopic(id: number, patch: Partial<TopicInput>): Promi
   }
 
   const duration = next.durationMinutes ?? 15;
-  await pool.query("UPDATE topics SET module_id = ?, name = ?, duration_minutes = ?, status = ? WHERE id = ?", [
+  // No picture, no picture name
+  const imageToken = next.imageToken ?? null;
+  const imageName = imageToken ? (next.imageName ?? "") : "";
+  await pool.query("UPDATE topics SET module_id = ?, name = ?, duration_minutes = ?, status = ?, image_name = ?, image_token = ? WHERE id = ?", [
     next.moduleId,
     next.name,
     duration,
     next.status,
+    imageName,
+    imageToken,
     id,
   ]);
-  return { id, subjectId: current.subjectId, moduleId: next.moduleId, name: next.name, durationMinutes: duration, status: next.status };
+  return { id, subjectId: current.subjectId, moduleId: next.moduleId, name: next.name, durationMinutes: duration, status: next.status, imageName, imageToken };
 }
 
 export async function deleteTopic(id: number): Promise<boolean> {
@@ -160,5 +177,15 @@ export async function migrateTopicDuration(): Promise<boolean> {
   );
   if (rows.length > 0) return false;
   await pool.query("ALTER TABLE topics ADD COLUMN duration_minutes SMALLINT UNSIGNED NOT NULL DEFAULT 15 AFTER name");
+  return true;
+}
+
+// An older database has topics without the picture columns: this adds them. Safe to run again.
+export async function migrateTopicImage(): Promise<boolean> {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'topics' AND COLUMN_NAME = 'image_token'",
+  );
+  if (rows.length > 0) return false;
+  await pool.query("ALTER TABLE topics ADD COLUMN image_name VARCHAR(255) NOT NULL DEFAULT '' AFTER status, ADD COLUMN image_token CHAR(32) NULL AFTER image_name");
   return true;
 }

@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { PoolConnection, ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { pool } from "../config/db";
+import { getRedis } from "../config/redis";
 
 // Question images are kept in the database (not on disk): a hosting service that redeploys the site wipes the files
 // next to the code, but the database stays. A question points at its image with a long random token, and the picture
@@ -44,12 +45,16 @@ export function detectImageType(bytes: Buffer): "image/png" | "image/jpeg" | "im
   return null;
 }
 
-// Saves a picture and gives back its token. Pictures that no question uses and that are over a day old are removed
-// at the same time (their pieces go with them), so replaced and abandoned uploads do not pile up.
+// Saves a picture and gives back its token. Pictures that no question uses and that are over a week old are removed
+// at the same time (their pieces go with them), so replaced and abandoned uploads do not pile up. A week, not a day,
+// so an admin who uploads a picture and finishes the question much later does not lose it.
 export async function saveImage(fileName: string, mime: string, bytes: Buffer): Promise<string> {
   await pool.query(
-    "DELETE FROM question_images WHERE created_at < (NOW() - INTERVAL 1 DAY) AND token NOT IN (SELECT image_token FROM questions WHERE image_token IS NOT NULL)" +
-      " AND token NOT IN (SELECT image_token FROM test_series_questions WHERE image_token IS NOT NULL)",
+    "DELETE FROM question_images WHERE created_at < (NOW() - INTERVAL 7 DAY) AND token NOT IN (SELECT image_token FROM questions WHERE image_token IS NOT NULL)" +
+      " AND token NOT IN (SELECT image_token FROM test_series_questions WHERE image_token IS NOT NULL)" +
+      // A picture a module or a topic uses is in use too
+      " AND token NOT IN (SELECT image_token FROM modules WHERE image_token IS NOT NULL)" +
+      " AND token NOT IN (SELECT image_token FROM topics WHERE image_token IS NOT NULL)",
   );
   const token = randomBytes(16).toString("hex");
   const connection: PoolConnection = await pool.getConnection();
@@ -70,7 +75,41 @@ export async function saveImage(fileName: string, mime: string, bytes: Buffer): 
   return token;
 }
 
+// A picture never changes under its token, so a copy in Redis never goes out of date (it only goes after a day, to make room).
+// Only small pictures are kept there. A Redis that does not answer is the same as a picture that is not in it.
+const IMAGE_CACHE_SECONDS = 24 * 60 * 60;
+const IMAGE_CACHE_MAX_BYTES = 512 * 1024;
+
+async function cachedImage(token: string): Promise<{ mime: string; data: Buffer } | null> {
+  try {
+    const stored = await getRedis()?.getBuffer(`img:${token}`);
+    if (!stored) return null;
+    // Stored as "<mime>\n<the bytes>"
+    const cut = stored.indexOf(10);
+    return cut < 1 ? null : { mime: stored.subarray(0, cut).toString("ascii"), data: stored.subarray(cut + 1) };
+  } catch {
+    return null;
+  }
+}
+
+async function cacheImage(token: string, image: { mime: string; data: Buffer }): Promise<void> {
+  if (image.data.length > IMAGE_CACHE_MAX_BYTES) return;
+  try {
+    await getRedis()?.set(`img:${token}`, Buffer.concat([Buffer.from(`${image.mime}\n`, "ascii"), image.data]), "EX", IMAGE_CACHE_SECONDS);
+  } catch {
+    // Not cached this time
+  }
+}
+
 export async function getImage(token: string): Promise<{ mime: string; data: Buffer } | null> {
+  const fromCache = await cachedImage(token);
+  if (fromCache) return fromCache;
+  const image = await loadImage(token);
+  if (image) void cacheImage(token, image);
+  return image;
+}
+
+async function loadImage(token: string): Promise<{ mime: string; data: Buffer } | null> {
   const [images] = await pool.query<(RowDataPacket & { id: number; mime: string })[]>("SELECT id, mime FROM question_images WHERE token = ? LIMIT 1", [token]);
   if (!images[0]) return null;
   const [chunks] = await pool.query<(RowDataPacket & { data: Buffer })[]>("SELECT data FROM question_image_chunks WHERE image_id = ? ORDER BY position ASC", [images[0].id]);

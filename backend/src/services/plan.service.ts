@@ -3,12 +3,17 @@ import { pool } from "../config/db";
 
 export type PlanStatus = "active" | "inactive";
 
+// all_access: every test that is not free, for durationMonths months.
+// single_test: unlocks ONE test that is not free (the student picks the test). It has no duration (durationMonths is 0).
+export type PlanKind = "all_access" | "single_test";
+
 export interface Plan {
   id: number;
   name: string;
   // Whole rupees. 0 means a free plan.
   price: number;
   durationMonths: number;
+  kind: PlanKind;
   features: string[];
   status: PlanStatus;
 }
@@ -20,6 +25,7 @@ interface PlanRow extends RowDataPacket {
   name: string;
   price: number;
   durationMonths: number;
+  kind: PlanKind;
   status: PlanStatus;
 }
 
@@ -28,7 +34,7 @@ interface FeatureRow extends RowDataPacket {
   feature: string;
 }
 
-const COLUMNS = "id, name, price, duration_months AS durationMonths, status";
+const COLUMNS = "id, name, price, duration_months AS durationMonths, kind, status";
 
 // Features are a list, so they get their own table: one row per feature, kept in order by
 // "position". Deleting a plan deletes its features (ON DELETE CASCADE).
@@ -38,6 +44,7 @@ export const CREATE_PLAN_TABLES = [
     name            VARCHAR(100) NOT NULL,
     price           INT UNSIGNED NOT NULL DEFAULT 0,
     duration_months SMALLINT UNSIGNED NOT NULL,
+    kind            ENUM('all_access','single_test') NOT NULL DEFAULT 'all_access',
     status          ENUM('active','inactive') NOT NULL DEFAULT 'active',
     created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -72,6 +79,7 @@ async function assemble(rows: PlanRow[]): Promise<Plan[]> {
     name: row.name,
     price: row.price,
     durationMonths: row.durationMonths,
+    kind: row.kind,
     features: grouped.get(row.id) ?? [],
     status: row.status,
   }));
@@ -112,8 +120,8 @@ async function inTransaction<T>(work: (connection: PoolConnection) => Promise<T>
 export async function createPlan(input: PlanInput): Promise<Plan> {
   const id = await inTransaction(async (connection) => {
     const [result] = await connection.query<ResultSetHeader>(
-      "INSERT INTO plans (name, price, duration_months, status) VALUES (?, ?, ?, ?)",
-      [input.name, input.price, input.durationMonths, input.status],
+      "INSERT INTO plans (name, price, duration_months, kind, status) VALUES (?, ?, ?, ?, ?)",
+      [input.name, input.price, input.durationMonths, input.kind, input.status],
     );
     await writeFeatures(connection, result.insertId, input.features);
     return result.insertId;
@@ -127,8 +135,8 @@ export async function createPlan(input: PlanInput): Promise<Plan> {
 export async function replacePlan(id: number, input: PlanInput): Promise<boolean> {
   return inTransaction(async (connection) => {
     const [result] = await connection.query<ResultSetHeader>(
-      "UPDATE plans SET name = ?, price = ?, duration_months = ?, status = ? WHERE id = ?",
-      [input.name, input.price, input.durationMonths, input.status, id],
+      "UPDATE plans SET name = ?, price = ?, duration_months = ?, kind = ?, status = ? WHERE id = ?",
+      [input.name, input.price, input.durationMonths, input.kind, input.status, id],
     );
     if (result.affectedRows === 0) return false;
     await connection.query("DELETE FROM plan_features WHERE plan_id = ?", [id]);
@@ -140,4 +148,14 @@ export async function replacePlan(id: number, input: PlanInput): Promise<boolean
 export async function deletePlan(id: number): Promise<boolean> {
   const [result] = await pool.query<ResultSetHeader>("DELETE FROM plans WHERE id = ?", [id]);
   return result.affectedRows === 1;
+}
+
+// An older database has plans without the kind column: this adds it (every old plan is an all_access plan). Safe to run again.
+export async function migratePlanKind(): Promise<boolean> {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'plans' AND COLUMN_NAME = 'kind'",
+  );
+  if (rows.length > 0) return false;
+  await pool.query("ALTER TABLE plans ADD COLUMN kind ENUM('all_access','single_test') NOT NULL DEFAULT 'all_access' AFTER duration_months");
+  return true;
 }

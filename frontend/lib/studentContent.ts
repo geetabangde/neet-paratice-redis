@@ -20,6 +20,8 @@ export interface DashSubject {
 export interface DashTopic {
   id: number;
   name: string;
+  // The topic's own picture (questionImageUrl(token)), uploaded in the admin panel, or null
+  imageToken: string | null;
   durationMinutes: number;
   questionCount: number;
   answeredCount: number;
@@ -28,6 +30,12 @@ export interface DashTopic {
 export interface DashModule {
   id: number;
   name: string;
+  // The module's own picture (questionImageUrl(token)), uploaded in the admin panel, or null
+  imageToken: string | null;
+  // Free for every student (the admin sets it)
+  isFree: boolean;
+  // Not free, and this student has no All Access plan: the topics show a lock and cannot be practised
+  locked: boolean;
   questionCount: number;
   answeredCount: number;
   topics: DashTopic[];
@@ -89,11 +97,25 @@ export function submitAnswer(token: string, questionId: number, selected: Letter
   return apiPost<AnswerFeedback>(`/api/student/questions/${questionId}/answer`, { selected }, token);
 }
 
+// The right answer and the explanation of a question the student did not answer, for the review at the end of a session
+export interface RevealedAnswer {
+  correct: Letter[];
+  explanation: string;
+  reference: string;
+  percents: Record<Letter, number>;
+}
+
+export function revealAnswers(token: string, questionIds: number[]): Promise<ApiResult<{ answers: Record<string, RevealedAnswer> }>> {
+  return apiPost<{ answers: Record<string, RevealedAnswer> }>("/api/student/questions/reveal", { ids: questionIds }, token);
+}
+
 // ---- Custom module -------------------------------------------------------------------------
 
 export interface PickerModule {
   id: number;
   name: string;
+  // Not free, and this student has no All Access plan: it cannot be chosen
+  locked: boolean;
   // Published questions in it
   questionCount: number;
 }
@@ -108,9 +130,12 @@ export interface PickerSubject {
 export interface CustomModuleRequest {
   count: number;
   difficulty: "easy" | "medium" | "hard";
-  source: "all" | "qbank" | "bookmarked";
+  source: "all" | "qbank" | "bookmarked" | "graded";
   // For source "qbank": which of the student's own questions to use
   qbank: { attempted: boolean; incorrect: boolean; unattempted: boolean };
+  // For source "graded": which of the questions of the tests the student handed in to use, by the student's own result in the test
+  graded: { correct: boolean; incorrect: boolean; unanswered: boolean };
+  // Not used for source "graded" (a test question has no module)
   moduleIds: number[];
 }
 
@@ -132,8 +157,9 @@ export function createCustomModule(token: string, request: CustomModuleRequest):
   return apiPost<{ module: CustomModuleSummary }>("/api/student/custom-modules", request, token);
 }
 
-export function fetchCustomModule(token: string, id: string): Promise<ApiResult<{ module: { id: number; title: string }; questions: PracticeQuestion[] }>> {
-  return apiGet<{ module: { id: number; title: string }; questions: PracticeQuestion[] }>(`/api/student/custom-modules/${encodeURIComponent(id)}`, token);
+// kind: "qbank" (questions of the QBank) or "graded" (questions of tests the student handed in)
+export function fetchCustomModule(token: string, id: string): Promise<ApiResult<{ module: { id: number; title: string; kind: "qbank" | "graded" }; questions: PracticeQuestion[] }>> {
+  return apiGet<{ module: { id: number; title: string; kind: "qbank" | "graded" }; questions: PracticeQuestion[] }>(`/api/student/custom-modules/${encodeURIComponent(id)}`, token);
 }
 
 // ---- Bookmarks -------------------------------------------------------------------------------
@@ -185,12 +211,13 @@ export interface SeriesTest {
   questionCount: number;
   durationMinutes: number;
   status: "published" | "completed";
-  // Mini and Subject tests are locked until the student has a paid plan
+  // A test that is not free (Mini and Subject tests) is locked until the student has an All Access plan or unlocks that test
   locked: boolean;
 }
 
-export function fetchSeriesTests(token: string): Promise<ApiResult<{ tests: SeriesTest[] }>> {
-  return apiGet<{ tests: SeriesTest[] }>("/api/student/tests", token);
+// singleTestPrice: what unlocking one test costs (null = that is not offered)
+export function fetchSeriesTests(token: string): Promise<ApiResult<{ tests: SeriesTest[]; singleTestPrice: number | null }>> {
+  return apiGet<{ tests: SeriesTest[]; singleTestPrice: number | null }>("/api/student/tests", token);
 }
 
 // ---- Taking a test ---------------------------------------------------------------------------
@@ -293,6 +320,69 @@ export function fetchMyPlan(token: string): Promise<ApiResult<{ plan: CurrentPla
 }
 
 // Buys a plan for some months. While payment is in demo mode the server takes no money and activates it at once.
-export function purchasePlan(token: string, plan: string, months: number, amount: number): Promise<ApiResult<{ plan: CurrentPlan }>> {
-  return apiPost<{ plan: CurrentPlan }>("/api/student/plan/purchase", { plan, months, amount }, token);
+// Only the name of the plan is sent: the server uses the price and the months saved with the plan
+export function purchasePlan(token: string, plan: string): Promise<ApiResult<{ plan: CurrentPlan }>> {
+  return apiPost<{ plan: CurrentPlan }>("/api/student/plan/purchase", { plan }, token);
+}
+
+// ---- Plans a student can buy and unlocking one test ------------------------------------------------
+
+export interface PlanOffer {
+  id: number;
+  name: string;
+  price: number;
+  // all_access: the whole QBank and every test for durationMonths months. single_test: unlocks one test (durationMonths is 0).
+  kind: "all_access" | "single_test";
+  durationMonths: number;
+  features: string[];
+}
+
+export function fetchPlanOffers(token: string): Promise<ApiResult<{ plans: PlanOffer[] }>> {
+  return apiGet<{ plans: PlanOffer[] }>("/api/student/plans", token);
+}
+
+// Unlocks one test that is not free, for the price of the single-test plan
+export function unlockTest(token: string, testId: number): Promise<ApiResult<{ price: number }>> {
+  return apiPost<{ price: number }>(`/api/student/tests/${testId}/unlock`, {}, token);
+}
+
+// ---- How many questions a custom module could have ---------------------------------------------------
+
+export interface DifficultyCounts {
+  easy: number;
+  medium: number;
+  hard: number;
+}
+
+// For one module: its questions by difficulty, for each kind of source the student can choose.
+// attempted / incorrect / unattempted are the three QBank filters (answered right, answered wrong, not answered yet).
+export interface CustomCounts {
+  all: DifficultyCounts;
+  attempted: DifficultyCounts;
+  incorrect: DifficultyCounts;
+  unattempted: DifficultyCounts;
+  bookmarked: DifficultyCounts;
+}
+
+// The questions of the tests the student handed in, by the student's own result in the test (they have no module)
+export interface GradedCounts {
+  correct: number;
+  incorrect: number;
+  unanswered: number;
+  // How many tests the student has handed in
+  tests: number;
+}
+
+// Asked once when the form opens; the form works out the rest from it (keys are module ids)
+export function fetchCustomCounts(token: string): Promise<ApiResult<{ modules: Record<string, CustomCounts>; graded: GradedCounts }>> {
+  return apiGet<{ modules: Record<string, CustomCounts>; graded: GradedCounts }>("/api/student/custom-modules/counts", token);
+}
+
+// Answering and revealing the questions of a graded module (questions of tests): same as for QBank questions, other addresses
+export function submitTestAnswer(token: string, testQuestionId: number, selected: Letter[]): Promise<ApiResult<AnswerFeedback>> {
+  return apiPost<AnswerFeedback>(`/api/student/test-questions/${testQuestionId}/answer`, { selected }, token);
+}
+
+export function revealTestAnswers(token: string, testQuestionIds: number[]): Promise<ApiResult<{ answers: Record<string, RevealedAnswer> }>> {
+  return apiPost<{ answers: Record<string, RevealedAnswer> }>("/api/student/test-questions/reveal", { ids: testQuestionIds }, token);
 }

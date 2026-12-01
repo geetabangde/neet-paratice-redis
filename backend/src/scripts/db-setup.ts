@@ -4,20 +4,20 @@ import "dotenv/config";
 import { pool } from "../config/db";
 import { CREATE_SUBJECTS_TABLE } from "../services/subject.service";
 import { CREATE_BOOKMARKS_TABLE } from "../services/bookmark.service";
-import { CREATE_CUSTOM_MODULE_TABLES } from "../services/custom-module.service";
-import { CREATE_MODULES_TABLE, migrateTopicsToModules } from "../services/module.service";
-import { CREATE_PLAN_TABLES } from "../services/plan.service";
+import { CREATE_CUSTOM_MODULE_TABLES, migrateCustomModuleKind } from "../services/custom-module.service";
+import { CREATE_MODULES_TABLE, migrateModuleFree, migrateModuleImage, migrateTopicsToModules } from "../services/module.service";
+import { CREATE_PLAN_TABLES, migratePlanKind } from "../services/plan.service";
 import { CREATE_QUESTIONS_TABLE } from "../services/question.service";
 import { CREATE_ATTEMPT_TABLES } from "../services/test-attempt.service";
 import { CREATE_IMAGE_TABLES, migrateImageChunks, migrateImageToken } from "../services/image.service";
-import { migrateOptionColumns } from "../services/rich-text.service";
+import { migrateOptionColumns, sanitizeStoredRichText } from "../services/rich-text.service";
 import { migrateTestQuestionImage, migrateTestQuestions } from "../services/test-paper.service";
 import { migrateTestSections } from "../services/test-section.service";
 import { CREATE_TEST_TABLES, migrateNegativeRatio, migrateTestKind } from "../services/test.service";
 import { CREATE_ANSWERS_TABLE } from "../services/student-practice.service";
 import { CREATE_PURCHASE_TABLES } from "../services/student-plan.service";
 import { CREATE_STUDENT_TABLES } from "../services/student.service";
-import { CREATE_TOPICS_TABLE, migrateTopicDuration } from "../services/topic.service";
+import { CREATE_TOPICS_TABLE, migrateTopicDuration, migrateTopicImage } from "../services/topic.service";
 
 async function main(): Promise<void> {
   await pool.query(CREATE_SUBJECTS_TABLE);
@@ -48,10 +48,22 @@ async function main(): Promise<void> {
   // Questions get an image_token column (an older database does not have it)
   await migrateImageToken();
   await migrateImageChunks();
+  // Modules and topics get a picture too
+  await migrateModuleImage();
+  // Modules are free or need an All Access plan
+  await migrateModuleFree();
+  // Custom modules are of the QBank or graded (questions of submitted tests)
+  await migrateCustomModuleKind();
+  await migrateTopicImage();
+  // Plans get a kind (all access, or one test)
+  await migratePlanKind();
   // Test questions get image columns too
   await migrateTestQuestionImage();
   // Test questions can be in a part (Part A, Part B ...)
   await migrateTestSections();
+  // Options and explanations saved before every write path was cleaned (the bulk import) get cleaned now
+  const cleaned = await sanitizeStoredRichText();
+  if (cleaned) console.log(`Rich text: ${cleaned} question(s) had HTML that was cleaned.`);
   console.log(`Tables ready: subjects, modules, topics, questions, tests, plans, students (topics to modules: ${moved})`);
 }
 

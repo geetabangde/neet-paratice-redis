@@ -34,12 +34,18 @@ export type SubjectTopic = {
   name: string;
   mcqs: number;
   durationMinutes?: number;
-  // File name (without extension) in public/topics. Missing = a letter badge is shown instead.
+  // File name (without extension) in public/topics. Missing = imageSrc is used, or a letter badge when that is missing too.
   image?: string;
+  // A full path to a picture (like /subjects/biochemistry.png), for a topic that has no picture of its own
+  imageSrc?: string;
+  // The picture the admin uploaded for the topic: a full address on the API server. It wins over image and imageSrc.
+  uploadedSrc?: string;
   // How many of the MCQs this student has answered. Missing = nothing is shown.
   done?: number;
   // True when the picture already has its own tile background and fills the box
   fullBleed?: boolean;
+  // The topic is in a module that needs an All Access plan, and the student has none
+  locked?: boolean;
 };
 
 export type SubjectModule = {

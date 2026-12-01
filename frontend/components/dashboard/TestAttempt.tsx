@@ -77,20 +77,16 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
   const [calculatorOpen, setCalculatorOpen] = useState(false);
   const [paperOpen, setPaperOpen] = useState(false);
   const [instructionsOpen, setInstructionsOpen] = useState(false);
-  // The last screen of the review: every answer and explanation, with a Finish button
-  const [showAnswers, setShowAnswers] = useState(false);
   // The parts (Part A, Part B ...) as the server said last. syncKey restarts the timer after the server has been asked again.
   const [sections, setSections] = useState<AttemptSection[]>(attempt.sections);
   const [syncKey, setSyncKey] = useState(0);
-  // The (i) of a part, and the message when a part has ended and the next one has started
+  // The (i) of a part
   const [partInfo, setPartInfo] = useState<AttemptSection | null>(null);
-  const [partOver, setPartOver] = useState<{ ended: string; next: string } | null>(null);
 
   const confirmRef = useModalDialog(confirmOpen);
   const paperRef = useModalDialog(paperOpen);
   const instructionsRef = useModalDialog(instructionsOpen);
   const partInfoRef = useModalDialog(partInfo !== null);
-  const partOverRef = useModalDialog(partOver !== null);
 
   const question = attempt.questions[index];
   const savedHere = saved[question.id];
@@ -213,12 +209,13 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
     setSyncKey((key) => key + 1);
     const now = fresh.sections.find((section) => section.status === "current");
     if (now && before && now.id !== before.id) {
-      // The next part has started: its first question opens, and the answers not yet saved in the old part are dropped
+      // The next part has started: the student goes straight into it (no message to click away), its first question opens,
+      // and the answers not yet saved in the old part are dropped. The (i) box of the old part is closed so it does not stay in the way.
       const first = attempt.questions.findIndex((q) => q.sectionId === now.id);
       setDraft({});
       setError(null);
+      setPartInfo(null);
       setIndex(first >= 0 ? first : 0);
-      setPartOver({ ended: before.name, next: now.name });
     }
   }
 
@@ -280,98 +277,6 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
   }
 
   const resultData = done?.result;
-
-  if (showAnswers && done?.review) {
-    return (
-      <div className="flex min-h-screen flex-col bg-white px-4 py-5 text-brand-950 sm:px-6">
-        <div className="mr-auto">
-          <h1 className="text-2xl font-bold">Test Series</h1>
-          <p className="mt-1 text-xs font-semibold uppercase">
-            {attempt.title}
-          </p>
-        </div>
-
-        <section
-          aria-labelledby="answers-title"
-          className="mt-4 rounded-xl bg-white p-3 sm:p-4"
-        >
-          <h2 id="answers-title" className="text-lg font-bold">
-            Answers and Explanations
-          </h2>
-          <ol className="mt-4 space-y-4">
-            {attempt.questions.map((q, i) => {
-              const item = done.review?.find((r) => r.questionId === q.id);
-              if (!item) return null;
-              return (
-                <li
-                  key={q.id}
-                  className={`rounded-xl border p-4 ${item.isCorrect ? "border-green-300 bg-green-50" : "border-red-300 bg-red-50"}`}
-                >
-                  <p className="text-sm font-semibold">
-                    {i + 1}. {q.text}
-                  </p>
-                  {q.imageToken ? <QuestionImage token={q.imageToken} label={`Image for question ${i + 1}`} small /> : null}
-                  <p
-                    className={`mt-2 text-sm font-semibold ${item.isCorrect ? "text-green-700" : "text-red-700"}`}
-                  >
-                    {item.selected.length === 0
-                      ? "Not answered"
-                      : item.isCorrect
-                        ? "Correct!"
-                        : "Incorrect"}
-                    {item.selected.length > 0 ? (
-                      <span className="font-medium text-brand-950">
-                        {" "}
-                        Your answer: {item.selected.join(" and ")}.
-                      </span>
-                    ) : null}
-                    <span className="font-medium text-brand-950">
-                      {" "}
-                      The right{" "}
-                      {item.correct.length > 1
-                        ? "options are"
-                        : "option is"}{" "}
-                      {item.correct.join(" and ")}.
-                    </span>
-                  </p>
-                  {item.explanation ? (
-                    <div className="mt-3">
-                      <p className="text-xs font-semibold uppercase">
-                        Explanation
-                      </p>
-                      <RichText value={item.explanation} className="mt-1 text-sm" />
-                    </div>
-                  ) : null}
-                  {item.reference ? (
-                    <p className="mt-3 text-xs text-black/70">
-                      Reference: {item.reference}
-                    </p>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ol>
-        </section>
-
-        <div className="sticky bottom-0 z-10 mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white/95 px-3 py-3 backdrop-blur">
-          <button
-            suppressHydrationWarning
-            type="button"
-            onClick={() => setShowAnswers(false)}
-            className={`${outlineButton} px-8`}
-          >
-            Back to Review
-          </button>
-          <Link
-            href="/dashboard/test-series"
-            className="inline-flex items-center justify-center rounded-lg bg-accent px-8 py-2.5 text-xs font-semibold text-white hover:bg-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            Finish
-          </Link>
-        </div>
-      </div>
-    );
-  }
 
   const primary =
     "inline-flex items-center justify-center rounded-md bg-[#2f6fa8] px-6 py-2.5 text-sm font-bold text-white hover:bg-[#25598a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f6fa8] disabled:opacity-60";
@@ -470,9 +375,10 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
                     className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
                   >
                     <svg viewBox="0 0 20 20" className="h-5 w-5" aria-hidden="true">
+                      {/* On the blue current tab the circle is white (the tab text colour), so the "i" has to be blue to show */}
                       <circle cx="10" cy="10" r="9" fill="currentColor" />
-                      <rect x="9" y="8.5" width="2" height="6" rx="0.5" fill="#fff" />
-                      <circle cx="10" cy="5.8" r="1.2" fill="#fff" />
+                      <rect x="9" y="8.5" width="2" height="6" rx="0.5" fill={section.status === "current" ? "#2f9bf0" : "#fff"} />
+                      <circle cx="10" cy="5.8" r="1.2" fill={section.status === "current" ? "#2f9bf0" : "#fff"} />
                     </svg>
                   </button>
                 </div>
@@ -548,9 +454,9 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
                     false;
                   const isRight =
                     reviewing && (review?.correct.includes(letter) ?? false);
-                  // In the review every option that is not right is red
-                  const isWrong = reviewing && !isRight;
-                  const pickedWrong = isWrong && selected;
+                  // In the review the right option(s) are green and only the option the student picked that is not right is red.
+                  // The other options stay plain.
+                  const pickedWrong = reviewing && selected && !isRight;
                   return (
                     <button
                       suppressHydrationWarning
@@ -563,7 +469,7 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
                       className={`flex w-full items-center gap-3 rounded-md border px-3 py-3 text-left text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                         isRight
                           ? "border-green-600 bg-green-100"
-                          : isWrong
+                          : pickedWrong
                             ? "border-red-600 bg-red-100"
                             : selected
                               ? "border-[#2f6fa8] bg-[#eaf3fb]"
@@ -608,6 +514,30 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
                 })}
               </div>
 
+              {/* In the review: what the student answered and which option was right (as well as the colours above), then the explanation */}
+              {reviewing && review ? (
+                <div className="mt-6 border-t border-slate-200 pt-4">
+                  <p className="text-base font-semibold" data-testid="review-verdict">
+                    <span className={review.selected.length === 0 ? "text-slate-600" : review.isCorrect ? "text-green-700" : "text-red-700"}>
+                      {review.selected.length === 0 ? "Not answered" : review.isCorrect ? "Correct!" : "Incorrect"}
+                    </span>
+                    {review.selected.length > 0 ? <span className="font-medium"> · Your answer: {review.selected.join(" and ")}</span> : null}
+                    {!review.isCorrect ? (
+                      <span className="font-medium text-green-700">
+                        {" "}
+                        · Right {review.correct.length > 1 ? "options" : "option"}: {review.correct.join(" and ")}
+                      </span>
+                    ) : null}
+                  </p>
+                  <p className="mt-4 text-xs font-semibold uppercase">Explanation</p>
+                  {review.explanation ? (
+                    <RichText value={review.explanation} className="mt-1 text-sm" />
+                  ) : (
+                    <p className="mt-1 text-sm text-slate-500">No explanation was added for this question.</p>
+                  )}
+                </div>
+              ) : null}
+
               <div role="status" aria-live="polite">
                 {error ? (
                   <p className="mt-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
@@ -636,14 +566,9 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
                 Back to Test Series
               </Link>
               {isLast ? (
-                <button
-                  suppressHydrationWarning
-                  type="button"
-                  onClick={() => setShowAnswers(true)}
-                  className={primary}
-                >
+                <Link href="/dashboard/test-series" className={primary}>
                   Finish
-                </button>
+                </Link>
               ) : (
                 <button
                   suppressHydrationWarning
@@ -857,33 +782,6 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
               <p className="text-xs text-slate-500">You cannot go to the next part until the time of the part you are in runs out.</p>
             </div>
           </>
-        ) : null}
-      </dialog>
-
-      <dialog
-        ref={partOverRef}
-        aria-labelledby="part-over-title"
-        // No close on Escape: the student reads this message first
-        onCancel={(event) => event.preventDefault()}
-        className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-tint p-0 text-brand-950 shadow-2xl backdrop:bg-black/50"
-      >
-        {partOver ? (
-          <div className="p-6 text-center sm:p-8">
-            <h2 id="part-over-title" className="text-xl font-semibold">
-              {partOver.ended} is over
-            </h2>
-            <p className="mt-3 text-sm">
-              The time of {partOver.ended} has run out. <strong>{partOver.next}</strong> has started now. You cannot go back to {partOver.ended}.
-            </p>
-            <button
-              suppressHydrationWarning
-              type="button"
-              onClick={() => setPartOver(null)}
-              className="mt-6 rounded-lg bg-accent px-8 py-2.5 text-xs font-semibold text-white hover:bg-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            >
-              Start {partOver.next}
-            </button>
-          </div>
         ) : null}
       </dialog>
 

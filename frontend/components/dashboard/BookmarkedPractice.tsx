@@ -5,6 +5,7 @@ import { useCallback } from "react";
 import { fetchBookmarkedModule } from "@/lib/studentContent";
 import { useStudentFetch } from "@/lib/useStudentFetch";
 import PracticeView from "./PracticeView";
+import { useRevealAnswers } from "./useRevealAnswers";
 import { useSubmitAnswer } from "./useSubmitAnswer";
 import { useToggleBookmark } from "./useToggleBookmark";
 
@@ -38,6 +39,7 @@ export default function BookmarkedPractice({ moduleId }: { moduleId: string }) {
   const load = useCallback((token: string) => fetchBookmarkedModule(token, moduleId), [moduleId]);
   const { state, reload } = useStudentFetch(load);
   const submit = useSubmitAnswer();
+  const reveal = useRevealAnswers();
   const toggleBookmark = useToggleBookmark();
 
   if (state.status === "loading") {
@@ -92,7 +94,7 @@ export default function BookmarkedPractice({ moduleId }: { moduleId: string }) {
       <p className="mt-4 text-xs font-semibold uppercase text-accent">{module.subjectName}</p>
       <div className="mt-1 flex flex-1 flex-col">
         {/* key: another module starts from its first question */}
-        <PracticeView key={module.id} title={module.name} questions={questions} submit={submit} toggleBookmark={toggleBookmark} />
+        <PracticeView key={module.id} title={module.name} questions={questions} submit={submit} reveal={reveal} toggleBookmark={toggleBookmark} />
       </div>
     </>
   );
