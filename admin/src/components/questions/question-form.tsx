@@ -9,11 +9,12 @@ import { useAdminStore } from "@/components/providers/admin-store-provider";
 import { useToast } from "@/components/providers/toast-provider";
 import { Button, buttonStyles } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Checkbox, SelectField, TextAreaField, TextField } from "@/components/ui/form-controls";
+import { Checkbox, SelectField, TextField } from "@/components/ui/form-controls";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { Segmented } from "@/components/ui/segmented";
 import { cn } from "@/lib/cn";
 import { createQuestion, updateQuestion } from "@/lib/questions-api";
+import { isBlank, plainText } from "@/lib/rich-text";
 import type { Difficulty, OptionKey, Question, QuestionStatus, QuestionType } from "@/types";
 import { imageUrl, uploadQuestionImage } from "@/lib/images-api";
 import { ImageUpload, type ChosenImage } from "./image-upload";
@@ -62,18 +63,19 @@ const emptyValues: FormValues = {
 function validate(values: FormValues, mode: QuestionStatus): FormErrors {
   const errors: FormErrors = { options: {} };
 
-  if (!values.text.trim()) errors.text = "Write the question text.";
+  if (isBlank(values.text)) errors.text = "Write the question text.";
+  else if (plainText(values.text).length > TEXT_LIMIT) errors.text = `The question text must be ${TEXT_LIMIT} characters or fewer.`;
   if (mode === "draft") return errors;
 
   if (!values.subjectId) errors.subjectId = "Choose a subject.";
   if (!values.moduleId) errors.moduleId = "Choose a module.";
   if (!values.topicId) errors.topicId = "Choose a topic.";
   for (const key of OPTION_KEYS) {
-    if (!values.options[key].trim()) errors.options[key] = `Write option ${key}.`;
+    if (isBlank(values.options[key])) errors.options[key] = `Write option ${key}.`;
   }
   if (values.correct.length === 0) errors.correct = "Mark the correct answer.";
   else if (values.type === "multiple" && values.correct.length < 2) errors.correct = "A multiple correct question needs at least two correct options.";
-  if (!values.explanation.trim()) errors.explanation = "Write the explanation students will see.";
+  if (isBlank(values.explanation)) errors.explanation = "Write the explanation students will see.";
   return errors;
 }
 
@@ -98,7 +100,7 @@ export function QuestionForm({
 }: QuestionFormProps) {
   const router = useRouter();
   const toast = useToast();
-  const { questions, subjects, modules, topics } = useAdminStore();
+  const { refreshQuestionCounts, subjects, modules, topics } = useAdminStore();
 
   const [values, setValues] = useState<FormValues>(() => {
     if (question) {
@@ -232,8 +234,8 @@ export function QuestionForm({
       return;
     }
 
-    if (question) questions.update(question.id, result.data);
-    else questions.add(result.data);
+    // The Question Bank page asks the server for its list when it opens. The counts on the dashboard and the subject pages are read again here.
+    refreshQuestionCounts();
 
     toast({
       title: mode === "published" ? "Question published" : "Draft saved",
@@ -265,21 +267,21 @@ export function QuestionForm({
               <CardHeader title="Question" description="What students will read" />
               <CardContent className="space-y-5">
                 <div>
-                  <TextAreaField
+                  <RichTextEditor
                     label="Question text"
                     required
-                    rows={5}
-                    maxLength={TEXT_LIMIT}
+                    minHeightClass="min-h-[8rem]"
                     value={values.text}
-                    onChange={(e) => {
-                      set("text", e.target.value);
+                    onChange={(html) => {
+                      set("text", html);
                       setErrors((prev) => ({ ...prev, text: undefined }));
                     }}
                     error={errors.text}
                     placeholder="Write the question here…"
+                    hint="Use the bar for bold, lists, tables, links and pictures. A picture can also be pasted or dropped in."
                   />
                   <p className="mt-1 text-right text-xs text-slate-400">
-                    {values.text.length}/{TEXT_LIMIT}
+                    {plainText(values.text).length}/{TEXT_LIMIT}
                   </p>
                 </div>
                 <div>
@@ -355,7 +357,7 @@ export function QuestionForm({
                   }}
                   error={errors.explanation}
                   placeholder="Explain why the correct option is right and the others are wrong…"
-                  hint="Use the bar for bold, lists, tables and links."
+                  hint="Use the bar for bold, lists, tables, links and pictures."
                 />
                 <TextField
                   label="Reference / source"

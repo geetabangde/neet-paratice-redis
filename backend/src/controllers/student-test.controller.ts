@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { cached } from "../services/cache.service";
-import { getSingleTestPlan, hasPaidPlan, listUnlockedTestIds, needsPaidPlan } from "../services/student-plan.service";
+import { getSingleTestPlan, hasPaidPlan, listUnlockedTestIds, needsPaidPlan, paymentMode } from "../services/student-plan.service";
 import { listStudentTests } from "../services/test.service";
 
 // GET /api/student/tests  ->  the tests of the Test Series (published and completed ones that have questions).
@@ -23,6 +23,7 @@ export async function listStudentTestsHandler(_req: Request, res: Response): Pro
       data: {
         tests: tests.map((test) => ({ ...test, locked: !paid && needsPaidPlan(test.kind) && !unlockedIds.has(test.id) })),
         singleTestPrice: single ? single.price : null,
+        paymentMode: paymentMode(),
       },
     });
   } catch (error) {

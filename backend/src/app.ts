@@ -4,6 +4,7 @@ import { requireAdmin } from "./middleware/auth.middleware";
 import { invalidateCacheOnWrite } from "./middleware/cache.middleware";
 import { adminRouter } from "./routes/admin.routes";
 import { authRouter } from "./routes/auth.routes";
+import { paymentRouter } from "./routes/payment.routes";
 import { showImageHandler } from "./controllers/image.controller";
 import { healthRouter } from "./routes/health.routes";
 import { studentRouter } from "./routes/student.routes";
@@ -32,7 +33,8 @@ export function createApp(): Express {
 
   // Only the student site and the admin panel may call this API from a browser
   const allowedOrigins = [process.env.FRONTEND_ORIGIN ?? "http://localhost:3000", process.env.ADMIN_ORIGIN ?? "http://localhost:3001"];
-  app.use(cors({ origin: allowedOrigins }));
+  // credentials: the admin panel's refresh cookie travels with its calls. Only the two listed origins are ever answered, never "*".
+  app.use(cors({ origin: allowedOrigins, credentials: true }));
   app.use("/api/admin/questions/import", requireAdmin, express.json({ limit: "5mb" }));
   // An image comes as base64 text: 2 MB of picture is about 2.7 MB of text
   app.use("/api/admin/images", requireAdmin, express.json({ limit: "4mb" }));
@@ -48,6 +50,8 @@ export function createApp(): Express {
   // GET /api/admin/profile (admin token required)
   // After every change that succeeded here, the cached lists of the student site are made out of date
   app.use("/api/admin", invalidateCacheOnWrite, adminRouter);
+  // The addresses PayU calls after a payment (no sign-in: see payu.service.ts)
+  app.use("/api/payments", paymentRouter);
   // GET /api/student/me (student token required)
   app.use("/api/student", studentRouter);
 

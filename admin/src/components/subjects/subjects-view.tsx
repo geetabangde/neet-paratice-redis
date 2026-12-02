@@ -22,7 +22,7 @@ import { SubjectFormModal, type SubjectModalState } from "./subject-form-modal";
 type StatusFilter = "all" | "active" | "inactive";
 
 export function SubjectsView() {
-  const { subjects, modules, contentStatus, reloadContent, topics, questions } = useAdminStore();
+  const { subjects, modules, contentStatus, reloadContent, topics, questionCounts } = useAdminStore();
   const toast = useToast();
 
   const [query, setQuery] = useState("");
@@ -96,7 +96,7 @@ export function SubjectsView() {
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {visible.map((subject) => {
-            const stats = subjectStats(subject.id, modules.items, topics.items, questions.items);
+            const stats = subjectStats(subject.id, modules.items, topics.items, questionCounts);
             return (
               <li key={subject.id}>
                 <Card className="flex h-full flex-col p-5 transition-shadow hover:shadow-md">

@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import { useDismiss } from "@/hooks/use-dismiss";
@@ -109,10 +110,10 @@ export function MenuItem({ icon, onClick, danger, children }: MenuItemProps) {
   );
 }
 
-export function MenuLink({ icon, href, children, onClick }: { icon?: ReactNode; href: string; children: ReactNode; onClick?: () => void }) {
+export function MenuLink({ icon, href, children, onClick }: { icon?: ReactNode; href: string; children: ReactNode; onClick?: (event: MouseEvent<HTMLElement>) => void }) {
   const closeMenu = useClose();
-  const close = () => {
-    onClick?.();
+  const close = (event: MouseEvent<HTMLElement>) => {
+    onClick?.(event);
     closeMenu();
   };
   // A full address (http...) opens the other site in a new tab; a path stays inside the admin panel

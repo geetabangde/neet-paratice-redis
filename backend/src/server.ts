@@ -4,6 +4,7 @@ import { createApp } from "./app";
 import { assertAuthConfig } from "./services/auth.service";
 import { getRedis, isRedisConfigured } from "./config/redis";
 import { isDemoOtpMode, logOtpMode } from "./services/sms.service";
+import { logPaymentMode } from "./services/payu.service";
 import { isDemoPayment } from "./services/student-plan.service";
 import { ensureDbReady } from "./services/db-init.service";
 
@@ -17,6 +18,7 @@ if (process.env.NODE_ENV === "production" && (isDemoOtpMode() || isDemoPayment()
   );
 }
 logOtpMode();
+logPaymentMode();
 if (isRedisConfigured()) {
   getRedis();
   console.log("Redis: connecting (rate limits and caches use it once it is ready).");

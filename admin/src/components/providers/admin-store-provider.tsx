@@ -1,12 +1,12 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { notificationsData } from "@/data/notifications";
 import { paymentsData } from "@/data/payments";
 import { useCollection, type Collection } from "@/hooks/use-collection";
 import { fetchModules } from "@/lib/modules-api";
 import { fetchPlans } from "@/lib/plans-api";
-import { fetchQuestions } from "@/lib/questions-api";
+import { fetchQuestionCounts } from "@/lib/questions-api";
 import { fetchResults } from "@/lib/results-api";
 import { fetchStudents } from "@/lib/students-api";
 import { fetchSubjects } from "@/lib/subjects-api";
@@ -18,7 +18,7 @@ import type {
   Module,
   Payment,
   Plan,
-  Question,
+  QuestionCounts,
   Student,
   Subject,
   TestResult,
@@ -29,6 +29,10 @@ import type {
 // state, so adds, edits and deletes show up on every page until the browser is refreshed.
 // When the backend exists, this is the one file that changes: it will load and save through
 // the API instead of keeping the lists in state.
+// The questions are the exception: the question bank can be very large, so it is not kept here. The Question Bank page asks the
+// server for one page at a time (search and filters included), and the store keeps only the question counts.
+const NO_QUESTIONS: QuestionCounts = { total: 0, published: 0, draft: 0, bySubject: {}, byTopic: {} };
+
 interface AdminStore {
   students: Collection<Student>;
   // Subjects, topics, questions, tests and plans live in the database. They load when the admin opens the panel.
@@ -37,7 +41,10 @@ interface AdminStore {
   contentStatus: "loading" | "ready" | "error";
   reloadContent: () => void;
   topics: Collection<Topic>;
-  questions: Collection<Question>;
+  // Totals per subject and topic, for the dashboard and the subject pages
+  questionCounts: QuestionCounts;
+  // Asks the server for the counts again (after a question is saved, deleted or imported)
+  refreshQuestionCounts: () => void;
   tests: Collection<MockTest>;
   plans: Collection<Plan>;
   notifications: Collection<AdminNotification>;
@@ -48,7 +55,7 @@ interface AdminStore {
   removeSubject: (id: string) => void;
   removeModule: (id: string) => void;
   removeTopic: (id: string) => void;
-  removeQuestion: (id: string) => void;
+  removeQuestion: () => void;
 }
 
 const StoreContext = createContext<AdminStore | null>(null);
@@ -64,8 +71,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   const { setItems: setModules } = modules;
   const topics = useCollection<Topic>([]);
   const { setItems: setTopics } = topics;
-  const questions = useCollection<Question>([]);
-  const { setItems: setQuestions } = questions;
+  const [questionCounts, setQuestionCounts] = useState<QuestionCounts>(NO_QUESTIONS);
   const tests = useCollection<MockTest>([]);
   const { setItems: setTests } = tests;
   const plans = useCollection<Plan>([]);
@@ -75,22 +81,22 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     async function load() {
-      const [result, modulesResult, topicsResult, questionsResult, testsResult, plansResult, studentsResult, resultsResult] = await Promise.all([
+      const [result, modulesResult, topicsResult, countsResult, testsResult, plansResult, studentsResult, resultsResult] = await Promise.all([
         fetchSubjects(),
         fetchModules(),
         fetchTopics(),
-        fetchQuestions(),
+        fetchQuestionCounts(),
         fetchTests(),
         fetchPlans(),
         fetchStudents(),
         fetchResults(),
       ]);
       if (cancelled) return;
-      if (result.ok && modulesResult.ok && topicsResult.ok && questionsResult.ok && testsResult.ok && plansResult.ok && studentsResult.ok && resultsResult.ok) {
+      if (result.ok && modulesResult.ok && topicsResult.ok && countsResult.ok && testsResult.ok && plansResult.ok && studentsResult.ok && resultsResult.ok) {
         setSubjects(result.data);
         setModules(modulesResult.data);
         setTopics(topicsResult.data);
-        setQuestions(questionsResult.data);
+        setQuestionCounts(countsResult.data);
         setTests(testsResult.data);
         setPlans(plansResult.data);
         setStudents(studentsResult.data);
@@ -104,7 +110,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [setSubjects, setModules, setTopics, setQuestions, setTests, setPlans, setStudents, contentAttempt]);
+  }, [setSubjects, setModules, setTopics, setTests, setPlans, setStudents, contentAttempt]);
 
   const reloadContent = useCallback(() => {
     setContentStatus("loading");
@@ -112,28 +118,37 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   }, []);
   const notifications = useCollection(notificationsData);
 
-  // The tests have their own questions, so deleting QBank questions, topics, modules or subjects never touches a test
-  const removeQuestion = (id: string) => {
-    questions.remove(id);
+  // Reads the totals again from the server. A newer answer wins if two are asked for close together.
+  const countsRequest = useRef(0);
+  const refreshQuestionCounts = useCallback(() => {
+    const request = ++countsRequest.current;
+    void fetchQuestionCounts().then((result) => {
+      if (result.ok && request === countsRequest.current) setQuestionCounts(result.data);
+    });
+  }, []);
+
+  // The tests have their own questions, so deleting QBank questions, topics, modules or subjects never touches a test.
+  // The database removes the questions of a deleted topic, module or subject, so the counts are asked from the server again.
+  const removeQuestion = () => {
+    refreshQuestionCounts();
   };
 
   const removeTopic = (id: string) => {
     topics.remove(id);
-    questions.setItems((prev) => prev.filter((q) => q.topicId !== id));
+    refreshQuestionCounts();
   };
 
   const removeModule = (id: string) => {
-    const topicIds = new Set(topics.items.filter((t) => t.moduleId === id).map((t) => t.id));
     modules.remove(id);
     topics.setItems((prev) => prev.filter((t) => t.moduleId !== id));
-    questions.setItems((prev) => prev.filter((q) => !topicIds.has(q.topicId)));
+    refreshQuestionCounts();
   };
 
   const removeSubject = (id: string) => {
     subjects.remove(id);
     modules.setItems((prev) => prev.filter((m) => m.subjectId !== id));
     topics.setItems((prev) => prev.filter((t) => t.subjectId !== id));
-    questions.setItems((prev) => prev.filter((q) => q.subjectId !== id));
+    refreshQuestionCounts();
   };
 
   const value: AdminStore = {
@@ -143,7 +158,8 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
     contentStatus,
     reloadContent,
     topics,
-    questions,
+    questionCounts,
+    refreshQuestionCounts,
     tests,
     plans,
     notifications,

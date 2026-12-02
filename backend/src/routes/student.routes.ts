@@ -6,9 +6,10 @@ import { getSubjectHandler, listSubjectsHandler } from "../controllers/student-c
 import { answerQuestionHandler, getTopicQuestionsHandler, revealAnswersHandler } from "../controllers/student-practice.controller";
 import { answerTestQuestionHandler, revealTestQuestionsHandler } from "../controllers/graded-practice.controller";
 import { getAttemptHandler, saveAnswerHandler, startAttemptHandler, submitAttemptHandler } from "../controllers/test-attempt.controller";
-import { getMyPlanHandler, listPlanOffersHandler, purchasePlanHandler, unlockTestHandler } from "../controllers/student-plan.controller";
+import { getMyPlanHandler, getPaymentHandler, listPlanOffersHandler, purchasePlanHandler, unlockTestHandler } from "../controllers/student-plan.controller";
 import { listStudentTestsHandler } from "../controllers/student-test.controller";
 import { requireStudent } from "../middleware/auth.middleware";
+import { paymentStartLimiter } from "../middleware/rate-limit.middleware";
 
 // Mounted at /api/student. Every route here needs a student token (an admin token is refused).
 export const studentRouter = Router();
@@ -32,14 +33,16 @@ studentRouter.get("/custom-modules/:id", getCustomModuleHandler);
 // Test Series
 studentRouter.get("/tests", listStudentTestsHandler);
 studentRouter.post("/tests/:id/attempt", startAttemptHandler);
-studentRouter.post("/tests/:id/unlock", unlockTestHandler);
+studentRouter.post("/tests/:id/unlock", paymentStartLimiter, unlockTestHandler);
 studentRouter.get("/attempts/:id", getAttemptHandler);
 studentRouter.put("/attempts/:id/answers/:questionId", saveAnswerHandler);
 studentRouter.post("/attempts/:id/submit", submitAttemptHandler);
 // Plan: the plan the student has, and buying one
 studentRouter.get("/plan", getMyPlanHandler);
 studentRouter.get("/plans", listPlanOffersHandler);
-studentRouter.post("/plan/purchase", purchasePlanHandler);
+studentRouter.post("/plan/purchase", paymentStartLimiter, purchasePlanHandler);
+// One payment of this student (the result page asks it after PayU sent the browser back)
+studentRouter.get("/payments/:txnid", getPaymentHandler);
 // Bookmarks
 studentRouter.get("/bookmarks", listBookmarksHandler);
 studentRouter.get("/bookmarks/modules/:moduleId", bookmarkedQuestionsHandler);

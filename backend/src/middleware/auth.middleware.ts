@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
-import { ADMIN_ROLES, findAdminById, toSafeAdmin, verifyAdminToken } from "../services/auth.service";
+import { isSessionActive } from "../services/admin-session.service";
+import { ADMIN_ROLES, findAdminById, isTokenFromBeforePasswordChange, toSafeAdmin, verifyAdminAccessToken } from "../services/auth.service";
 import { findStudentById, toSafeStudent, verifyStudentToken } from "../services/student.service";
 
 // Guards admin-only routes. On success the safe admin is placed in res.locals.admin.
@@ -11,19 +12,26 @@ export async function requireAdmin(req: Request, res: Response, next: NextFuncti
     return;
   }
 
-  const adminId = verifyAdminToken(token);
-  if (adminId === null) {
+  const verified = verifyAdminAccessToken(token);
+  if (verified === null) {
     res.status(401).json({ success: false, message: "Invalid or expired token" });
     return;
   }
 
   try {
-    // Look the admin up again: a deleted or deactivated admin is locked out even with an unexpired token
-    const admin = await findAdminById(adminId);
-    if (!admin || admin.status !== "active") {
+    // Look the admin up again: a deleted or deactivated admin is locked out even with an unexpired token,
+    // and so is a token that was issued before the password was last changed or reset
+    const admin = await findAdminById(verified.id);
+    if (!admin || admin.status !== "active" || isTokenFromBeforePasswordChange(verified.issuedAt, admin)) {
       res.status(401).json({ success: false, message: "Invalid or expired token" });
       return;
     }
+    // ...and a token whose sign-in was ended (signed out, signed out everywhere, password changed) stops working at once
+    if (!(await isSessionActive(verified.sessionId, admin.id))) {
+      res.status(401).json({ success: false, message: "Invalid or expired token" });
+      return;
+    }
+    res.locals.sessionId = verified.sessionId;
     if (!(ADMIN_ROLES as readonly string[]).includes(admin.role)) {
       res.status(403).json({ success: false, message: "Admin access required" });
       return;

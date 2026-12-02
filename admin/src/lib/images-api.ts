@@ -4,6 +4,16 @@ import { API_URL } from "@/lib/auth";
 // Where the picture of a question is shown from. It needs no login: the student site shows it with a plain <img>.
 export const imageUrl = (token: string): string => `${API_URL}/api/images/${token}`;
 
+export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+export const IMAGE_MAX_BYTES = 2 * 1024 * 1024;
+
+// Why a chosen file cannot be used as a picture, or null when it can
+export function checkImageFile(file: File): string | null {
+  if (!IMAGE_TYPES.includes(file.type)) return "Choose a PNG, JPG, WebP or GIF image.";
+  if (file.size > IMAGE_MAX_BYTES) return "The image must be smaller than 2 MB.";
+  return null;
+}
+
 // The file as base64 text, the way the backend takes it
 function readAsBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {

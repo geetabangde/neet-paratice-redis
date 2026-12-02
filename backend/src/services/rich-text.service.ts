@@ -2,19 +2,41 @@ import type { RowDataPacket } from "mysql2/promise";
 import sanitizeHtml from "sanitize-html";
 import { pool } from "../config/db";
 
-// The explanation and the four options of a question can be written in the admin panel's editor (bold, lists, tables ...).
-// What is stored is then HTML, cleaned here so that nothing but plain formatting can get in. Older questions and imported
-// ones are plain text: that stays as it is, and the screens show it as text.
+// The question text, the explanation and the four options of a question can be written in the admin panel's editor (bold, lists,
+// tables, pictures ...). What is stored is then HTML, cleaned here so that nothing but plain formatting can get in. Older questions
+// and imported ones are plain text: that stays as it is, and the screens show it as text.
+//
+// Pictures: the editor uploads a picture to this server (POST /api/admin/images) and puts <img src="/api/images/<token>"> in the text.
+// Only such pictures survive the cleaning: a picture from another website, a "data:" picture or anything else is removed, and an
+// address with the API's host in front is shortened to /api/images/<token> (the screens put the host back where they show it).
 
 // True when the text holds HTML tags (a "<" followed by a tag name). "x < y" is not HTML.
 export const looksLikeHtml = (value: string): boolean => /<\/?[a-z][a-z0-9]*(\s[^>]*)?>/i.test(value);
 
+// The address of one of this server's pictures, with or without the host in front
+const OWN_IMAGE = /(?:^|\/\/[^/]+)\/api\/images\/([0-9a-f]{32})(?:[?#].*)?$/;
+const KEPT_IMAGE = /^\/api\/images\/[0-9a-f]{32}$/;
+
 const ALLOWED: sanitizeHtml.IOptions = {
-  allowedTags: ["p", "br", "strong", "b", "em", "i", "u", "s", "sub", "sup", "ul", "ol", "li", "h3", "h4", "blockquote", "hr", "table", "thead", "tbody", "tfoot", "tr", "th", "td", "a"],
-  allowedAttributes: { a: ["href", "target", "rel"], th: ["colspan", "rowspan"], td: ["colspan", "rowspan"] },
+  allowedTags: ["p", "br", "strong", "b", "em", "i", "u", "s", "sub", "sup", "ul", "ol", "li", "h3", "h4", "blockquote", "hr", "table", "thead", "tbody", "tfoot", "tr", "th", "td", "a", "img"],
+  allowedAttributes: { a: ["href", "target", "rel"], th: ["colspan", "rowspan"], td: ["colspan", "rowspan"], img: ["src", "alt"] },
   allowedSchemes: ["http", "https", "mailto"],
-  transformTags: { a: sanitizeHtml.simpleTransform("a", { rel: "noopener noreferrer", target: "_blank" }) },
+  transformTags: {
+    a: sanitizeHtml.simpleTransform("a", { rel: "noopener noreferrer", target: "_blank" }),
+    // A picture keeps only its own address (and a short description); with any other address it loses its src and is removed below
+    img: (_tag, attribs) => {
+      const match = OWN_IMAGE.exec((attribs.src ?? "").trim());
+      const kept: Record<string, string> = match ? { src: `/api/images/${match[1]}`, alt: (attribs.alt ?? "").slice(0, 200) } : {};
+      return { tagName: "img", attribs: kept };
+    },
+  },
+  exclusiveFilter: (frame) => frame.tag === "img" && !KEPT_IMAGE.test(frame.attribs.src ?? ""),
 };
+
+// The tokens of the pictures that sit inside a piece of HTML
+export function imageTokensIn(value: string): string[] {
+  return [...value.matchAll(/\/api\/images\/([0-9a-f]{32})/g)].map((match) => match[1]);
+}
 
 // The words of a piece of text or HTML, without tags
 export function plainText(value: string): string {
@@ -30,13 +52,14 @@ export function cleanRich(value: string): string {
   const trimmed = value.trim();
   if (!looksLikeHtml(trimmed)) return trimmed;
   const clean = sanitizeHtml(trimmed, ALLOWED).trim();
-  return plainText(clean) === "" && !/<table[\s>]/i.test(clean) ? "" : clean;
+  // A text of only a table or only a picture is not empty
+  return plainText(clean) === "" && !/<(table|img)[\s>]/i.test(clean) ? "" : clean;
 }
 
 // Cleans options and explanations that were stored before every write went through cleanRich (the bulk import used to save
 // them as they came). Only rows that contain a "<" are looked at, and only rows that change are written. Safe to run again.
 export async function sanitizeStoredRichText(): Promise<number> {
-  const fields = ["option_a", "option_b", "option_c", "option_d", "explanation"] as const;
+  const fields = ["question_text", "option_a", "option_b", "option_c", "option_d", "explanation"] as const;
   const anyTag = fields.map((field) => `${field} LIKE '%<%'`).join(" OR ");
   let changed = 0;
   for (const table of ["questions", "test_series_questions"]) {

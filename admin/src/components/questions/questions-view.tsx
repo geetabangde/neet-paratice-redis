@@ -2,8 +2,8 @@
 
 import { FileQuestion, ImageIcon, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
-import { deleteQuestion } from "@/lib/questions-api";
+import { useEffect, useMemo, useState } from "react";
+import { deleteQuestion, fetchQuestionPage, type QuestionListParams, type QuestionPage } from "@/lib/questions-api";
 import { PageHeader } from "@/components/common/page-header";
 import { ListCard } from "@/components/common/list-card";
 import { RowActions } from "@/components/common/row-actions";
@@ -19,14 +19,15 @@ import { Select } from "@/components/ui/form-controls";
 import { Pagination } from "@/components/ui/pagination";
 import { SearchInput } from "@/components/ui/search-input";
 import { Tabs } from "@/components/ui/tabs";
-import { usePagination } from "@/hooks/use-pagination";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { imageUrl } from "@/lib/images-api";
+import { preview } from "@/lib/rich-text";
 import { indexById } from "@/lib/selectors";
 import type { Question } from "@/types";
 
 type StatusFilter = "all" | "published" | "draft";
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 20;
 
 const typeLabels = { single: "Single correct", multiple: "Multiple correct" } as const;
 
@@ -39,7 +40,7 @@ export function QuestionsView({
   initialSubject?: string;
   initialTopic?: string;
 }) {
-  const { questions, subjects, topics, removeQuestion, contentStatus, reloadContent } = useAdminStore();
+  const { subjects, topics, removeQuestion, contentStatus, reloadContent } = useAdminStore();
   const toast = useToast();
 
   const [query, setQuery] = useState(initialQuery);
@@ -48,6 +49,7 @@ export function QuestionsView({
   const [difficulty, setDifficulty] = useState("all");
   const [type, setType] = useState("all");
   const [status, setStatus] = useState<StatusFilter>("all");
+  const [page, setPage] = useState(1);
   const [deleting, setDeleting] = useState<Question | null>(null);
 
   // When the address changes (a link from a subject or topic), the filters follow it. Done while rendering rather than in an
@@ -57,7 +59,42 @@ export function QuestionsView({
     setSyncedWith({ initialSubject, initialTopic });
     if (initialSubject && initialSubject !== "all") setSubjectFilter(initialSubject);
     if (initialTopic && initialTopic !== "all") setTopicFilter(initialTopic);
+    setPage(1);
   }
+
+  // The list is not kept in the panel: the server searches, filters and pages it, and sends only the page that is shown.
+  // That keeps this screen quick when the bank holds many thousands of questions.
+  const searchWords = useDebouncedValue(query.trim(), 300);
+  const [reloadKey, setReloadKey] = useState(0);
+  const params = useMemo<QuestionListParams>(
+    () => ({ page, pageSize: PAGE_SIZE, search: searchWords, subjectId: subjectFilter, topicId: topicFilter, difficulty, type, status }),
+    [page, searchWords, subjectFilter, topicFilter, difficulty, type, status],
+  );
+  // Names the request that was made. The answer is kept with it, so "loading" is simply "the answer is for another request".
+  const requestKey = `${reloadKey}|${JSON.stringify(params)}`;
+  // The newest page that arrived stays on screen (dimmed) while the next one is loading
+  const [loaded, setLoaded] = useState<{ key: string; failed: boolean; data: QuestionPage | null } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchQuestionPage(params).then((result) => {
+      if (cancelled) return;
+      setLoaded((previous) => ({ key: requestKey, failed: !result.ok, data: result.ok ? result.data : (previous?.data ?? null) }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [params, requestKey]);
+
+  const data = loaded?.data ?? null;
+  const loading = loaded?.key !== requestKey;
+  const failed = loaded?.key === requestKey && loaded.failed;
+
+  // The server may return an earlier page than the one asked for (the last page no longer exists after a delete)
+  const total = data?.total ?? 0;
+  const shownPage = data?.page ?? page;
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const counts = data?.counts ?? { all: 0, published: 0, draft: 0 };
 
   async function confirmDelete(question: Question) {
     const result = await deleteQuestion(question.id);
@@ -65,24 +102,14 @@ export function QuestionsView({
     if (!result.ok && result.status !== 404) {
       return toast({ title: "Could not delete the question", description: result.message, tone: "error" });
     }
-    removeQuestion(question.id);
+    removeQuestion();
+    setReloadKey((value) => value + 1);
     toast({ title: "Question deleted", description: `${question.id} was removed from the bank.` });
   }
 
   const subjectById = indexById(subjects.items);
   const topicById = indexById(topics.items);
   const topicChoices = topics.items.filter((topic) => subjectFilter === "all" || topic.subjectId === subjectFilter);
-  const term = query.trim().toLowerCase();
-
-  const filtered = questions.items.filter((question) => {
-    if (subjectFilter !== "all" && question.subjectId !== subjectFilter) return false;
-    if (topicFilter !== "all" && question.topicId !== topicFilter) return false;
-    if (difficulty !== "all" && question.difficulty !== difficulty) return false;
-    if (type !== "all" && question.type !== type) return false;
-    if (status !== "all" && question.status !== status) return false;
-    return !term || question.text.toLowerCase().includes(term) || question.id.toLowerCase().includes(term);
-  });
-  const pagination = usePagination(filtered, PAGE_SIZE);
 
   const columns: Column<Question>[] = [
     {
@@ -100,7 +127,7 @@ export function QuestionsView({
             </a>
           ) : null}
           <div className="min-w-0">
-            <p className="line-clamp-2 font-medium text-slate-900">{question.text}</p>
+            <p className="line-clamp-2 font-medium text-slate-900">{preview(question.text)}</p>
             <p className="mt-0.5 flex items-center gap-2 text-xs text-slate-400">
               {question.id}
               {question.imageToken ? (
@@ -131,6 +158,7 @@ export function QuestionsView({
     setDifficulty("all");
     setType("all");
     setStatus("all");
+    setPage(1);
   };
 
   return (
@@ -152,10 +180,17 @@ export function QuestionsView({
         }
       />
 
-      {contentStatus === "error" ? (
+      {contentStatus === "error" || failed ? (
         <div className="mb-5 flex flex-wrap items-center gap-3 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
           Could not load questions from the server.
-          <Button size="sm" variant="outline" onClick={reloadContent}>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              if (contentStatus === "error") reloadContent();
+              setReloadKey((value) => value + 1);
+            }}
+          >
             Try again
           </Button>
         </div>
@@ -164,13 +199,22 @@ export function QuestionsView({
       <ListCard
         toolbar={
           <div className="grid w-full gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[1.4fr_repeat(4,1fr)]">
-            <SearchInput value={query} onChange={setQuery} placeholder="Search question text or ID" className="sm:col-span-2 lg:col-span-3 xl:col-span-1" />
+            <SearchInput
+              value={query}
+              onChange={(value) => {
+                setQuery(value);
+                setPage(1);
+              }}
+              placeholder="Search question text or ID"
+              className="sm:col-span-2 lg:col-span-3 xl:col-span-1"
+            />
             <Select
               aria-label="Filter by subject"
               value={subjectFilter}
               onChange={(e) => {
                 setSubjectFilter(e.target.value);
                 setTopicFilter("all");
+                setPage(1);
               }}
             >
               <option value="all">All subjects</option>
@@ -180,7 +224,14 @@ export function QuestionsView({
                 </option>
               ))}
             </Select>
-            <Select aria-label="Filter by topic" value={topicFilter} onChange={(e) => setTopicFilter(e.target.value)}>
+            <Select
+              aria-label="Filter by topic"
+              value={topicFilter}
+              onChange={(e) => {
+                setTopicFilter(e.target.value);
+                setPage(1);
+              }}
+            >
               <option value="all">All topics</option>
               {topicChoices.map((topic) => (
                 <option key={topic.id} value={topic.id}>
@@ -188,13 +239,27 @@ export function QuestionsView({
                 </option>
               ))}
             </Select>
-            <Select aria-label="Filter by difficulty" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
+            <Select
+              aria-label="Filter by difficulty"
+              value={difficulty}
+              onChange={(e) => {
+                setDifficulty(e.target.value);
+                setPage(1);
+              }}
+            >
               <option value="all">All difficulties</option>
               <option value="easy">Easy</option>
               <option value="medium">Medium</option>
               <option value="hard">Hard</option>
             </Select>
-            <Select aria-label="Filter by question type" value={type} onChange={(e) => setType(e.target.value)}>
+            <Select
+              aria-label="Filter by question type"
+              value={type}
+              onChange={(e) => {
+                setType(e.target.value);
+                setPage(1);
+              }}
+            >
               <option value="all">All types</option>
               <option value="single">Single correct</option>
               <option value="multiple">Multiple correct</option>
@@ -203,11 +268,14 @@ export function QuestionsView({
               <Tabs
                 ariaLabel="Filter by status"
                 value={status}
-                onChange={setStatus}
+                onChange={(value) => {
+                  setStatus(value);
+                  setPage(1);
+                }}
                 tabs={[
-                  { value: "all", label: "All", count: questions.items.length },
-                  { value: "published", label: "Published", count: questions.items.filter((q) => q.status === "published").length },
-                  { value: "draft", label: "Drafts", count: questions.items.filter((q) => q.status === "draft").length },
+                  { value: "all", label: "All", count: counts.all },
+                  { value: "published", label: "Published", count: counts.published },
+                  { value: "draft", label: "Drafts", count: counts.draft },
                 ]}
               />
             </div>
@@ -215,42 +283,50 @@ export function QuestionsView({
         }
         footer={
           <Pagination
-            page={pagination.page}
-            pageCount={pagination.pageCount}
-            onPageChange={pagination.setPage}
-            from={pagination.from}
-            to={pagination.to}
-            total={pagination.total}
+            page={shownPage}
+            pageCount={pageCount}
+            onPageChange={setPage}
+            from={total === 0 ? 0 : (shownPage - 1) * PAGE_SIZE + 1}
+            to={Math.min(shownPage * PAGE_SIZE, total)}
+            total={total}
             noun="questions"
           />
         }
       >
-        <DataTable
-          caption="Questions"
-          columns={columns}
-          rows={pagination.pageItems}
-          getRowId={(question) => question.id}
-          empty={
-            <EmptyState
-              icon={FileQuestion}
-              title="No questions found"
-              description="Nothing matches these filters. Clear them, or add a new question."
-              action={
-                <Button variant="outline" onClick={clearFilters}>
-                  Clear filters
-                </Button>
+        {data === null && !failed ? (
+          <p role="status" className="py-16 text-center text-sm text-slate-500">
+            Loading questions…
+          </p>
+        ) : (
+          <div aria-busy={loading} className={loading ? "opacity-60 transition-opacity" : "transition-opacity"}>
+            <DataTable
+              caption="Questions"
+              columns={columns}
+              rows={data?.questions ?? []}
+              getRowId={(question) => question.id}
+              empty={
+                <EmptyState
+                  icon={FileQuestion}
+                  title="No questions found"
+                  description="Nothing matches these filters. Clear them, or add a new question."
+                  action={
+                    <Button variant="outline" onClick={clearFilters}>
+                      Clear filters
+                    </Button>
+                  }
+                />
               }
+              actions={(question) => (
+                <RowActions
+                  actions={[
+                    { label: `Edit ${question.id}`, icon: Pencil, href: `/questions/${question.id}/edit` },
+                    { label: `Delete ${question.id}`, icon: Trash2, onClick: () => setDeleting(question), danger: true },
+                  ]}
+                />
+              )}
             />
-          }
-          actions={(question) => (
-            <RowActions
-              actions={[
-                { label: `Edit ${question.id}`, icon: Pencil, href: `/questions/${question.id}/edit` },
-                { label: `Delete ${question.id}`, icon: Trash2, onClick: () => setDeleting(question), danger: true },
-              ]}
-            />
-          )}
-        />
+          </div>
+        )}
       </ListCard>
 
       <ConfirmDialog

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { fetchSeriesTests, type SeriesTest, type TestKind } from "@/lib/studentContent";
+import { fetchSeriesTests, type PaymentMode, type SeriesTest, type TestKind } from "@/lib/studentContent";
 import { useStudentFetch } from "@/lib/useStudentFetch";
 import { ArrowRightIcon, ChevronDownIcon, ClockIcon, DocIcon, LockIcon } from "./icons";
 import UnlockTestDialog from "./UnlockTestDialog";
@@ -72,10 +72,10 @@ export default function TestSeriesView() {
     );
   }
 
-  return <TestSeriesList tests={state.data.tests} singleTestPrice={state.data.singleTestPrice} />;
+  return <TestSeriesList tests={state.data.tests} singleTestPrice={state.data.singleTestPrice} paymentMode={state.data.paymentMode} />;
 }
 
-function TestSeriesList({ tests, singleTestPrice }: { tests: SeriesTest[]; singleTestPrice: number | null }) {
+function TestSeriesList({ tests, singleTestPrice, paymentMode }: { tests: SeriesTest[]; singleTestPrice: number | null; paymentMode: PaymentMode }) {
   const years = [...new Set(tests.map((t) => academicYear(t.startAt)))].sort().reverse();
   const [kind, setKind] = useState<TestKind>("grand");
   const [pattern, setPattern] = useState<PatternFilter>("all");
@@ -233,7 +233,7 @@ function TestSeriesList({ tests, singleTestPrice }: { tests: SeriesTest[]; singl
         )}
       </div>
 
-      <UnlockTestDialog test={unlocking} price={singleTestPrice} onClose={() => setUnlocking(null)} onUnlocked={(testId) => setUnlockedNow((prev) => [...prev, testId])} />
+      <UnlockTestDialog test={unlocking} price={singleTestPrice} paymentMode={paymentMode} onClose={() => setUnlocking(null)} onUnlocked={(testId) => setUnlockedNow((prev) => [...prev, testId])} />
     </>
   );
 }

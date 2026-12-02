@@ -55,3 +55,78 @@ export const otpVerifyLimiter = rateLimit({
   legacyHeaders: false,
   handler: tooMany("Too many attempts. Please try again in a few minutes."),
 });
+
+// "Forgot password": every request counts, so one address cannot fill an admin's mailbox or probe for emails
+export const adminForgotLimiter = rateLimit({
+  store: redisStoreFor("admin-forgot"),
+  passOnStoreError: true,
+  windowMs: FIFTEEN_MINUTES,
+  limit: 5,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  handler: tooMany("Too many password reset requests. Please try again in a few minutes."),
+});
+
+// Using the emailed link: only failed tries count (the link itself is a long random secret and works once)
+export const adminResetLimiter = rateLimit({
+  store: redisStoreFor("admin-reset"),
+  passOnStoreError: true,
+  windowMs: FIFTEEN_MINUTES,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  handler: tooMany("Too many attempts. Please try again in a few minutes."),
+});
+
+// Changing the password while signed in: counted per admin, and only a wrong current password counts (it answers 403).
+// A password that is too weak (400) can be corrected and sent again without using up the tries.
+export const adminChangePasswordLimiter = rateLimit({
+  store: redisStoreFor("admin-change-password"),
+  passOnStoreError: true,
+  windowMs: FIFTEEN_MINUTES,
+  limit: 5,
+  skipSuccessfulRequests: true,
+  requestWasSuccessful: (_req, res) => res.statusCode !== 403,
+  keyGenerator: (_req, res) => "admin-" + String((res.locals.admin as { id?: number } | undefined)?.id ?? "none"),
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  handler: tooMany("Too many wrong passwords. Please try again in a few minutes."),
+});
+
+// Asking for a new access token with the cookie: only failures count, so the panel keeps working however often it refreshes
+export const adminRefreshLimiter = rateLimit({
+  store: redisStoreFor("admin-refresh"),
+  passOnStoreError: true,
+  windowMs: FIFTEEN_MINUTES,
+  limit: 30,
+  skipSuccessfulRequests: true,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  handler: tooMany("Too many attempts. Please try again in a few minutes."),
+});
+
+// Sending a student to the payment page: counted per student, only when PayU is on (the demo needs no limit). It stops one
+// account from making thousands of open orders.
+export const paymentStartLimiter = rateLimit({
+  store: redisStoreFor("payment-start"),
+  passOnStoreError: true,
+  windowMs: 60 * 60 * 1000,
+  limit: 20,
+  skip: () => process.env.PAYMENT_MODE?.trim().toLowerCase() !== "payu",
+  keyGenerator: (_req, res) => "student-" + String((res.locals.student as { id?: number } | undefined)?.id ?? "none"),
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  handler: tooMany("Too many payment attempts. Please try again in a while."),
+});
+
+// The browser coming back from PayU. Every visit costs a question to PayU, so one address may not make them without end.
+export const payuReturnLimiter = rateLimit({
+  store: redisStoreFor("payu-return"),
+  passOnStoreError: true,
+  windowMs: FIFTEEN_MINUTES,
+  limit: 60,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  handler: tooMany("Too many requests. Please try again in a few minutes."),
+});

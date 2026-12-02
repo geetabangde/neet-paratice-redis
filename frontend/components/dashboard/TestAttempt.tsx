@@ -438,7 +438,7 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
               className="px-4 py-5 sm:px-6"
             >
               <h2 id="attempt-question" className="text-lg leading-snug">
-                {question.text}
+                <RichText value={question.text} />
               </h2>
 
               {question.imageToken ? <QuestionImage key={question.id} token={question.imageToken} label={`Image for question ${index + 1}`} /> : null}
@@ -712,7 +712,7 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
                     {i + 1}.)
                   </th>
                   <td className="px-3 py-3 align-top">
-                    {q.text}
+                    <RichText value={q.text} />
                     {q.imageToken ? <QuestionImage token={q.imageToken} label={`Image for question ${i + 1}`} small /> : null}
                   </td>
                 </tr>

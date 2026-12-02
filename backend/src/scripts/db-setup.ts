@@ -2,6 +2,8 @@
 // Order matters: topics points to subjects, questions point to both, and tests point to all three. Existing data is never touched.
 import "dotenv/config";
 import { pool } from "../config/db";
+import { CREATE_ADMIN_SESSIONS_TABLE } from "../services/admin-session.service";
+import { CREATE_ADMINS_TABLE, CREATE_ADMIN_RESET_TABLE, migrateAdminPasswordChangedAt } from "../services/auth.service";
 import { CREATE_SUBJECTS_TABLE } from "../services/subject.service";
 import { CREATE_BOOKMARKS_TABLE } from "../services/bookmark.service";
 import { CREATE_CUSTOM_MODULE_TABLES, migrateCustomModuleKind } from "../services/custom-module.service";
@@ -20,6 +22,11 @@ import { CREATE_STUDENT_TABLES } from "../services/student.service";
 import { CREATE_TOPICS_TABLE, migrateTopicDuration, migrateTopicImage } from "../services/topic.service";
 
 async function main(): Promise<void> {
+  // The admins and the "forgot password" links (an older admins table gets the password_changed_at column)
+  await pool.query(CREATE_ADMINS_TABLE);
+  await pool.query(CREATE_ADMIN_RESET_TABLE);
+  await pool.query(CREATE_ADMIN_SESSIONS_TABLE);
+  await migrateAdminPasswordChangedAt();
   await pool.query(CREATE_SUBJECTS_TABLE);
   await pool.query(CREATE_MODULES_TABLE);
   await pool.query(CREATE_TOPICS_TABLE);

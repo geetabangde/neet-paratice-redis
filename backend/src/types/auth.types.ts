@@ -11,6 +11,8 @@ export interface AdminRow extends RowDataPacket {
   password: string;
   role: string;
   status: AdminStatus;
+  // When the password was last changed or reset, in seconds since 1970 (null: never). A token issued before that moment no longer works.
+  passwordChangedAt: number | null;
 }
 
 // The only admin fields that may leave the server
@@ -29,4 +31,6 @@ export type TokenRole = "admin" | "student";
 export interface TokenPayload {
   sub: string;
   role: TokenRole;
+  // Admin access tokens only: the sign-in (admin_sessions row) the token belongs to. Signing out ends that row.
+  sid?: number;
 }

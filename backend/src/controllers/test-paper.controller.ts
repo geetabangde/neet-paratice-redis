@@ -36,9 +36,10 @@ function parseQuestion(body: unknown, label = ""): Parsed {
   if (typeof body !== "object" || body === null) return bad("Send the question as JSON");
   const data = body as Record<string, unknown>;
 
-  const text = typeof data.text === "string" ? data.text.trim() : "";
+  // The question may be HTML from the editor (with pictures): it is cleaned, and the limit counts the words
+  const text = typeof data.text === "string" ? cleanRich(data.text) : "";
   if (!text) return bad("Write the question");
-  if (text.length > 5000) return bad("The question must be 5000 characters or fewer");
+  if (plainLength(text) > 5000 || text.length > 60000) return bad("The question must be 5000 characters or fewer");
 
   const type = data.type === undefined ? "single" : data.type;
   if (type !== "single" && type !== "multiple") return bad("Question type must be single or multiple");

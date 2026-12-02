@@ -251,7 +251,7 @@ export default function PracticeView({ title, questions, durationMinutes, submit
 
         <div className="mt-4 flex items-start justify-between gap-4">
           <h3 id="practice-question" className="text-base font-bold leading-snug text-slate-600">
-            {index + 1}. {question.text}
+            {index + 1}. <RichText value={question.text} inline />
           </h3>
           {toggleBookmark ? (
             <button

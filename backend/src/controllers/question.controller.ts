@@ -5,12 +5,14 @@ import {
   deleteQuestion,
   findQuestionProblem,
   getQuestion,
+  getQuestionCounts,
   isMissingParent,
-  listQuestions,
+  listQuestionPage,
   replaceQuestion,
   topicBelongsToSubject,
   type Difficulty,
   type OptionKey,
+  type QuestionFilters,
   type QuestionInput,
   type QuestionStatus,
   type QuestionType,
@@ -52,9 +54,12 @@ function parseFields(body: unknown): Parsed {
     value[key] = id;
   }
   if (data.text !== undefined) {
-    if (typeof data.text !== "string" || data.text.trim() === "") return bad("Write the question text");
-    if (data.text.trim().length > TEXT_LIMIT) return bad(`Question text must be ${TEXT_LIMIT} characters or fewer`);
-    value.text = data.text.trim();
+    // The question text may be HTML from the editor (with pictures): it is cleaned, and the limit counts the words
+    const text = typeof data.text === "string" ? cleanRich(data.text) : "";
+    if (text === "") return bad("Write the question text");
+    if (plainLength(text) > TEXT_LIMIT) return bad(`Question text must be ${TEXT_LIMIT} characters or fewer`);
+    if (text.length > HTML_LIMIT) return bad("The question text is too long");
+    value.text = text;
   }
   if (data.difficulty !== undefined) {
     if (data.difficulty !== "easy" && data.difficulty !== "medium" && data.difficulty !== "hard") return bad("Choose a valid difficulty");
@@ -136,11 +141,75 @@ async function problemWith(q: QuestionInput): Promise<string | null> {
   return null;
 }
 
-export async function listQuestionsHandler(_req: Request, res: Response): Promise<void> {
+const DEFAULT_PAGE_SIZE = 20;
+// A page is never bigger than this, however large a number is asked for
+const MAX_PAGE_SIZE = 100;
+const SEARCH_LIMIT = 200;
+
+type ListQuery = { ok: true; filters: QuestionFilters; page: number; pageSize: number } | { ok: false; message: string };
+
+// GET /api/admin/questions?page=2&pageSize=20&search=heart&subjectId=3&topicId=9&difficulty=easy&type=single&status=published
+// Every part is optional. A part that is left out (or empty) is not used as a filter.
+function parseListQuery(query: Request["query"]): ListQuery {
+  const read = (key: string): string | undefined => {
+    const raw = query[key];
+    return typeof raw === "string" && raw !== "" ? raw : undefined;
+  };
+
+  const pageRaw = read("page");
+  const page = pageRaw === undefined ? 1 : toId(pageRaw);
+  if (page === null) return { ok: false, message: "The page number is not valid" };
+  const sizeRaw = read("pageSize");
+  const pageSize = sizeRaw === undefined ? DEFAULT_PAGE_SIZE : toId(sizeRaw);
+  if (pageSize === null || pageSize > MAX_PAGE_SIZE) return { ok: false, message: `The page size must be a number from 1 to ${MAX_PAGE_SIZE}` };
+
+  const search = read("search") ?? "";
+  if (search.length > SEARCH_LIMIT) return { ok: false, message: `Search words must be ${SEARCH_LIMIT} characters or fewer` };
+
+  const ids: Record<"subjectId" | "topicId", number | null> = { subjectId: null, topicId: null };
+  for (const key of ["subjectId", "topicId"] as const) {
+    const raw = read(key);
+    if (raw === undefined) continue;
+    const id = toId(raw);
+    if (id === null) return { ok: false, message: `${key === "subjectId" ? "Subject" : "Topic"} is not valid` };
+    ids[key] = id;
+  }
+
+  const difficulty = read("difficulty");
+  if (difficulty !== undefined && difficulty !== "easy" && difficulty !== "medium" && difficulty !== "hard") return { ok: false, message: "Choose a valid difficulty" };
+  const type = read("type");
+  if (type !== undefined && type !== "single" && type !== "multiple") return { ok: false, message: "Choose a valid question type" };
+  const status = read("status");
+  if (status !== undefined && status !== "draft" && status !== "published") return { ok: false, message: "Status must be draft or published" };
+
+  return {
+    ok: true,
+    page,
+    pageSize,
+    filters: { search, subjectId: ids.subjectId, topicId: ids.topicId, difficulty: difficulty ?? null, type: type ?? null, status: status ?? null },
+  };
+}
+
+export async function listQuestionsHandler(req: Request, res: Response): Promise<void> {
+  const parsed = parseListQuery(req.query);
+  if (!parsed.ok) {
+    res.status(400).json({ success: false, message: parsed.message });
+    return;
+  }
   try {
-    res.json({ success: true, message: "Questions", data: { questions: await listQuestions() } });
+    res.json({ success: true, message: "Questions", data: await listQuestionPage(parsed.filters, parsed.page, parsed.pageSize) });
   } catch (error) {
     console.error("List questions failed:", error);
+    res.status(500).json(FAILED);
+  }
+}
+
+// GET /api/admin/questions/counts: the totals the dashboard and the subject pages show
+export async function questionCountsHandler(_req: Request, res: Response): Promise<void> {
+  try {
+    res.json({ success: true, message: "Question counts", data: { counts: await getQuestionCounts() } });
+  } catch (error) {
+    console.error("Count questions failed:", error);
     res.status(500).json(FAILED);
   }
 }

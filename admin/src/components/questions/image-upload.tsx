@@ -4,8 +4,7 @@ import { ImagePlus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
-
-const MAX_BYTES = 2 * 1024 * 1024;
+import { checkImageFile } from "@/lib/images-api";
 
 export interface ChosenImage {
   // Name of the file, kept with the question (or module)
@@ -43,8 +42,8 @@ export function ImageUpload({ value, onChange, error, onError, noun = "question"
 
   function accept(file: File | undefined) {
     if (!file) return;
-    if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type)) return onError("Choose a PNG, JPG, WebP or GIF image.");
-    if (file.size > MAX_BYTES) return onError("The image must be smaller than 2 MB.");
+    const problem = checkImageFile(file);
+    if (problem) return onError(problem);
 
     onError(undefined);
     if (urlRef.current) URL.revokeObjectURL(urlRef.current);

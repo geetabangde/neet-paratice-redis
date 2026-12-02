@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { goToPayu } from "@/lib/payu";
 import { clearToken, getToken } from "@/lib/studentAuth";
 import { fetchPlanOffers, purchasePlan, type CurrentPlan } from "@/lib/studentContent";
 import { useStudentFetch } from "@/lib/useStudentFetch";
@@ -22,7 +23,8 @@ const messageClass = "mt-6 rounded-xl bg-white p-6 text-sm text-slate-600";
 
 // The purchase screen: what the student is buying and the price, then "Proceed to payment". The plan, its price and its months come
 // from the server; only the name of the plan is sent back when paying, so the price cannot be changed from this page.
-// No payment gateway is connected yet. The server (in demo mode) takes no money and activates the plan at once.
+// How the payment goes depends on the server (paymentMode): in demo mode no money is taken and the plan starts at once; with PayU
+// the student is sent to PayU's page and the plan starts when PayU confirms the payment (the result page then shows it).
 export default function PlanCheckout({ planName }: { planName: string }) {
   const router = useRouter();
   const { state } = useStudentFetch(fetchPlanOffers);
@@ -49,6 +51,7 @@ export default function PlanCheckout({ planName }: { planName: string }) {
   }
 
   const plan = state.data.plans.find((p) => p.name === planName);
+  const paymentMode = state.data.paymentMode;
 
   if (!plan) {
     return (
@@ -80,9 +83,16 @@ export default function PlanCheckout({ planName }: { planName: string }) {
     setPaying(true);
     setError(null);
     const result = await purchasePlan(token, planName);
+    if (result.ok && result.data.payment) {
+      // Off to PayU: the page is replaced, so the button stays in its "taking you to PayU" state
+      goToPayu(result.data.payment);
+      return;
+    }
     setPaying(false);
-    if (result.ok) {
+    if (result.ok && result.data.plan) {
       setBought(result.data.plan);
+    } else if (result.ok) {
+      setError("Something went wrong. Please try again.");
     } else if (result.status === 401 || result.status === 403) {
       clearToken();
       router.replace("/login");
@@ -134,9 +144,19 @@ export default function PlanCheckout({ planName }: { planName: string }) {
           ))}
         </ul>
 
-        <p className="mt-6 rounded-lg bg-yellow-50 p-3 text-center text-xs text-slate-700">
-          Demo mode: no money is taken. Your plan is activated as soon as you press Proceed to payment.
-        </p>
+        {paymentMode === "demo" ? (
+          <p className="mt-6 rounded-lg bg-yellow-50 p-3 text-center text-xs text-slate-700">
+            Demo mode: no money is taken. Your plan is activated as soon as you press Proceed to payment.
+          </p>
+        ) : paymentMode === "payu" ? (
+          <p className="mt-6 rounded-lg bg-slate-50 p-3 text-center text-xs text-slate-700">
+            You will pay on PayU&apos;s secure page (UPI, cards or net banking). Your plan starts as soon as PayU confirms the payment.
+          </p>
+        ) : (
+          <p role="alert" className="mt-6 rounded-lg bg-rose-50 p-3 text-center text-xs text-rose-700">
+            Online payment is not available yet. Please try again later.
+          </p>
+        )}
 
         <section aria-labelledby="summary-title" className="mt-6">
           <h2 id="summary-title" className="text-center text-lg font-bold">
@@ -173,11 +193,11 @@ export default function PlanCheckout({ planName }: { planName: string }) {
           <button
             suppressHydrationWarning
             type="button"
-            disabled={paying}
+            disabled={paying || paymentMode === "off"}
             onClick={() => void pay()}
             className="rounded-md bg-[#5ec6e0] px-6 py-2.5 text-xs font-bold text-white hover:bg-[#46b5d1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5ec6e0] disabled:opacity-60"
           >
-            {paying ? "Processing..." : "Proceed to payment"}
+            {paying ? (paymentMode === "payu" ? "Taking you to PayU..." : "Processing...") : "Proceed to payment"}
           </button>
         </div>
       </div>

@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { SmsNotConfiguredError, sendOtpSms } from "../services/sms.service";
+import { SmsNotConfiguredError, SmsSendError, sendOtpSms } from "../services/sms.service";
 import {
   OTP_LENGTH,
   OTP_RESEND_SECONDS,
@@ -87,7 +87,14 @@ async function sendOtp(res: Response, mobile: string, purpose: OtpPurpose): Prom
     });
   } catch (error) {
     if (error instanceof SmsNotConfiguredError) {
+      console.error("OTP could not be sent:", error.message);
       res.status(503).json({ success: false, message: "OTP service is not set up yet. Please try again later." });
+      return;
+    }
+    if (error instanceof SmsSendError) {
+      // The provider's own words go to the log only; the student gets a plain message and can ask again after the short wait
+      console.error("OTP SMS failed:", error.message);
+      res.status(502).json({ success: false, message: "We could not send the OTP right now. Please try again in a moment." });
       return;
     }
     throw error;

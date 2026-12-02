@@ -1,4 +1,6 @@
 import { pool } from "../config/db";
+import { CREATE_ADMIN_SESSIONS_TABLE } from "./admin-session.service";
+import { CREATE_ADMINS_TABLE, CREATE_ADMIN_RESET_TABLE, migrateAdminPasswordChangedAt } from "./auth.service";
 import { CREATE_SUBJECTS_TABLE } from "./subject.service";
 import { CREATE_BOOKMARKS_TABLE } from "./bookmark.service";
 import { CREATE_CUSTOM_MODULE_TABLES, migrateCustomModuleKind } from "./custom-module.service";
@@ -6,6 +8,7 @@ import { CREATE_MODULES_TABLE, migrateModuleFree, migrateModuleImage, migrateTop
 import { CREATE_PLAN_TABLES, migratePlanKind } from "./plan.service";
 import { CREATE_QUESTIONS_TABLE } from "./question.service";
 import { CREATE_ATTEMPT_TABLES } from "./test-attempt.service";
+import { sanitizeStoredRichText } from "./rich-text.service";
 import { migrateTestQuestions } from "./test-paper.service";
 import { CREATE_TEST_TABLES, migrateNegativeRatio, migrateTestKind } from "./test.service";
 import { CREATE_ANSWERS_TABLE } from "./student-practice.service";
@@ -15,6 +18,9 @@ import { CREATE_TOPICS_TABLE, migrateTopicDuration, migrateTopicImage } from "./
 
 export async function ensureDbReady(): Promise<void> {
   // 1. Core tables
+  await pool.query(CREATE_ADMINS_TABLE);
+  await pool.query(CREATE_ADMIN_RESET_TABLE);
+  await pool.query(CREATE_ADMIN_SESSIONS_TABLE);
   await pool.query(CREATE_SUBJECTS_TABLE);
   await pool.query(CREATE_MODULES_TABLE);
   await pool.query(CREATE_TOPICS_TABLE);
@@ -29,6 +35,7 @@ export async function ensureDbReady(): Promise<void> {
   for (const statement of CREATE_PURCHASE_TABLES) await pool.query(statement);
 
   // 2. Incremental column and data migrations
+  await migrateAdminPasswordChangedAt();
   await migrateTopicsToModules();
   await migrateModuleImage();
   await migrateModuleFree();
@@ -39,4 +46,6 @@ export async function ensureDbReady(): Promise<void> {
   await migrateTopicDuration();
   await migrateTopicImage();
   await migrateTestQuestions();
+  // The question text, options and explanations are shown as HTML: rows that were saved before everything was cleaned get cleaned now
+  await sanitizeStoredRichText();
 }

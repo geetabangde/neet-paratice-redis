@@ -106,6 +106,16 @@ export interface Question {
   createdAt: string;
 }
 
+// How many questions the bank holds, in total and per subject and topic (ids are strings). The dashboard and the subject pages
+// show these numbers, so they never need to load every question.
+export interface QuestionCounts {
+  total: number;
+  published: number;
+  draft: number;
+  bySubject: Record<string, number>;
+  byTopic: Record<string, number>;
+}
+
 // ---- Tests and results ----------------------------------------------------------------
 
 export type TestStatus = "draft" | "published" | "completed";

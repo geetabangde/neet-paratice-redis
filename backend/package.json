@@ -30,6 +30,7 @@
     "ioredis": "^6.1.0",
     "jsonwebtoken": "^9.0.3",
     "mysql2": "^3.24.6",
+    "nodemailer": "^10.6.2",
     "sanitize-html": "^2.18.2"
   },
   "devDependencies": {
@@ -37,6 +38,7 @@
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^26.6.6",
+    "@types/nodemailer": "^8.0.2",
     "@types/sanitize-html": "^2.16.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"

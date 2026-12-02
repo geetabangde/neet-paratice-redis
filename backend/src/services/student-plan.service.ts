@@ -1,4 +1,4 @@
-import type { RowDataPacket } from "mysql2/promise";
+import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { pool } from "../config/db";
 
 // Grand tests are open to everyone. These kinds of test need a paid plan.
@@ -50,6 +50,34 @@ export const CREATE_PURCHASE_TABLES = [
     CONSTRAINT fk_test_unlocks_student FOREIGN KEY (student_id) REFERENCES students (id) ON DELETE CASCADE,
     CONSTRAINT fk_test_unlocks_test FOREIGN KEY (test_id) REFERENCES tests (id) ON DELETE CASCADE
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  // One row each time a student is sent to the payment gateway (PayU). The row is made BEFORE the student leaves, with the price
+  // from the database; the answer of the gateway can only finish this row, it can never change what was asked for.
+  `CREATE TABLE IF NOT EXISTS payment_orders (
+    id              INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    -- The transaction id given to the gateway
+    txnid           VARCHAR(40) NOT NULL,
+    student_id      INT UNSIGNED NOT NULL,
+    kind            ENUM('plan','test') NOT NULL,
+    plan_id         INT UNSIGNED NULL,
+    test_id         INT UNSIGNED NULL,
+    -- Whole rupees the student is asked to pay
+    amount          INT UNSIGNED NOT NULL,
+    status          ENUM('created','success','failed') NOT NULL DEFAULT 'created',
+    -- The id PayU gives the payment (mihpayid)
+    gateway_id      VARCHAR(40) NULL,
+    -- What the gateway said when it failed, or a note
+    gateway_message VARCHAR(255) NOT NULL DEFAULT '',
+    created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    paid_at         DATETIME NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_payment_orders_txnid (txnid),
+    KEY idx_payment_orders_student (student_id),
+    KEY idx_payment_orders_status (status),
+    CONSTRAINT fk_payment_orders_student FOREIGN KEY (student_id) REFERENCES students (id) ON DELETE CASCADE,
+    CONSTRAINT fk_payment_orders_plan FOREIGN KEY (plan_id) REFERENCES plans (id) ON DELETE SET NULL,
+    CONSTRAINT fk_payment_orders_test FOREIGN KEY (test_id) REFERENCES tests (id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];
 
 export interface CurrentPlan {
@@ -73,10 +101,19 @@ export async function getStudentPlan(studentId: number): Promise<CurrentPlan | n
   return row ? { name: row.name, price: row.price, expiresAt: row.expiresAt, active: row.valid === 1 } : null;
 }
 
-// Online payment is not connected yet. In demo mode no money is taken and the plan is activated straight away,
-// so the whole flow can be tried. Without PAYMENT_MODE=demo the purchase is refused.
+// How a student pays, set by PAYMENT_MODE:
+//   demo   no money is taken and the plan is activated straight away, so the whole flow can be tried (testing only)
+//   payu   the student pays on the PayU page and the plan is activated when PayU confirms the payment (see payu.service.ts)
+//   other  payment is switched off: buying is refused
+export type PaymentMode = "demo" | "payu" | "off";
+
+export function paymentMode(): PaymentMode {
+  const mode = process.env.PAYMENT_MODE?.trim().toLowerCase();
+  return mode === "demo" ? "demo" : mode === "payu" ? "payu" : "off";
+}
+
 export function isDemoPayment(): boolean {
-  return process.env.PAYMENT_MODE === "demo";
+  return paymentMode() === "demo";
 }
 
 export type PurchaseOutcome = { ok: true; plan: CurrentPlan } | { ok: false; status: number; message: string };
@@ -85,9 +122,19 @@ export type PurchaseOutcome = { ok: true; plan: CurrentPlan } | { ok: false; sta
 // the months to the end of the current period. Any other plan starts today.
 // The price and the duration are the ones saved with the plan in the database. The browser sends only the name of the plan,
 // so nobody can pay less by changing what the page sends.
-export async function activatePlan(studentId: number, planName: string): Promise<PurchaseOutcome> {
-  const [plans] = await pool.query<(RowDataPacket & { id: number; price: number; months: number; kind: string })[]>(
-    "SELECT id, price, duration_months AS months, kind FROM plans WHERE name = ? AND status = 'active' AND price > 0 LIMIT 1",
+export interface BuyablePlan {
+  id: number;
+  name: string;
+  price: number;
+  months: number;
+}
+
+export type BuyableOutcome = { ok: true; plan: BuyablePlan } | { ok: false; status: number; message: string };
+
+// The All Access plan with this name that can be bought now: switched on, and with a price. Its price and months are the ones in the database.
+export async function findBuyablePlan(planName: string): Promise<BuyableOutcome> {
+  const [plans] = await pool.query<(RowDataPacket & { id: number; name: string; price: number; months: number; kind: string })[]>(
+    "SELECT id, name, price, duration_months AS months, kind FROM plans WHERE name = ? AND status = 'active' AND price > 0 LIMIT 1",
     [planName],
   );
   const plan = plans[0];
@@ -95,21 +142,30 @@ export async function activatePlan(studentId: number, planName: string): Promise
   if (plan.kind !== "all_access") {
     return { ok: false, status: 400, message: "This plan unlocks one test. Open the Test Series page and unlock the test you want." };
   }
-  const months = plan.months;
-  const paid = plan.price;
+  return { ok: true, plan: { id: plan.id, name: plan.name, price: plan.price, months: plan.months } };
+}
+
+// Writes the plan and its purchase record, on the connection of the caller (so they can be in one transaction with something else)
+export async function applyPlanPurchase(connection: PoolConnection, studentId: number, planId: number, months: number, paid: number): Promise<void> {
+  // plan_expires_at is set before plan_id on purpose: MySQL reads plan_id as it was before this update
+  await connection.query(
+    `UPDATE students
+        SET plan_expires_at = DATE_ADD(IF(plan_id = ? AND plan_expires_at > NOW(), plan_expires_at, NOW()), INTERVAL ? MONTH),
+            plan_id = ?
+      WHERE id = ?`,
+    [planId, months, planId, studentId],
+  );
+  await connection.query("INSERT INTO plan_purchases (student_id, plan_id, months, amount) VALUES (?, ?, ?, ?)", [studentId, planId, months, paid]);
+}
+
+export async function activatePlan(studentId: number, planName: string): Promise<PurchaseOutcome> {
+  const found = await findBuyablePlan(planName);
+  if (!found.ok) return found;
   // The plan change and the purchase record go in together: a failure between them must not give a plan with no record (or the reverse)
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
-    // plan_expires_at is set before plan_id on purpose: MySQL reads plan_id as it was before this update
-    await connection.query(
-      `UPDATE students
-          SET plan_expires_at = DATE_ADD(IF(plan_id = ? AND plan_expires_at > NOW(), plan_expires_at, NOW()), INTERVAL ? MONTH),
-              plan_id = ?
-        WHERE id = ?`,
-      [plan.id, months, plan.id, studentId],
-    );
-    await connection.query("INSERT INTO plan_purchases (student_id, plan_id, months, amount) VALUES (?, ?, ?, ?)", [studentId, plan.id, months, paid]);
+    await applyPlanPurchase(connection, studentId, found.plan.id, found.plan.months, found.plan.price);
     await connection.commit();
   } catch (error) {
     await connection.rollback();
@@ -170,18 +226,40 @@ export async function isTestUnlocked(studentId: number, testId: number): Promise
 
 export type UnlockOutcome = { ok: true; price: number; alreadyUnlocked: boolean } | { ok: false; status: number; message: string };
 
-// Unlocks one test for the student. The price is the price of the single-test plan (never what the browser says).
-// Payment is in demo mode (no money is taken), like the other plans. Safe to call twice: the second call does not charge again.
-export async function unlockTest(studentId: number, testId: number): Promise<UnlockOutcome> {
-  const [tests] = await pool.query<(RowDataPacket & { status: string; kind: string })[]>("SELECT status, kind FROM tests WHERE id = ? LIMIT 1", [testId]);
+export type UnlockCheck =
+  | { ok: true; alreadyUnlocked: true }
+  | { ok: true; alreadyUnlocked: false; plan: { id: number; price: number }; testTitle: string }
+  | { ok: false; status: number; message: string };
+
+// Can this student buy this test now? The price is the price of the single-test plan (never what the browser says).
+export async function checkUnlockable(studentId: number, testId: number): Promise<UnlockCheck> {
+  const [tests] = await pool.query<(RowDataPacket & { status: string; kind: string; title: string })[]>("SELECT status, kind, title FROM tests WHERE id = ? LIMIT 1", [testId]);
   const test = tests[0];
   if (!test || test.status === "draft") return { ok: false, status: 404, message: "Test not found" };
   if (!needsPaidPlan(test.kind)) return { ok: false, status: 409, message: "This test is free. No payment is needed." };
   if (await hasPaidPlan(studentId)) return { ok: false, status: 409, message: "Your All Access plan already includes this test." };
-  if (await isTestUnlocked(studentId, testId)) return { ok: true, price: 0, alreadyUnlocked: true };
+  if (await isTestUnlocked(studentId, testId)) return { ok: true, alreadyUnlocked: true };
 
   const plan = await getSingleTestPlan();
   if (!plan) return { ok: false, status: 409, message: "Unlocking one test is not available right now. Please choose an All Access plan." };
+  return { ok: true, alreadyUnlocked: false, plan, testTitle: test.title };
+}
+
+// Writes the unlock and its purchase record on the connection of the caller. If the test was unlocked already (two taps, or
+// two payments) the record of the payment is still kept: the money was taken.
+export async function applyTestUnlock(connection: PoolConnection, studentId: number, testId: number, planId: number | null, paid: number): Promise<void> {
+  await connection.query("INSERT IGNORE INTO test_unlocks (student_id, test_id, amount) VALUES (?, ?, ?)", [studentId, testId, paid]);
+  // months 0 = not a time-based plan. The Analytics screen counts the revenue from this table.
+  await connection.query("INSERT INTO plan_purchases (student_id, plan_id, months, amount) VALUES (?, ?, 0, ?)", [studentId, planId, paid]);
+}
+
+// Unlocks one test for the student. Payment is in demo mode (no money is taken), like the other plans.
+// Safe to call twice: the second call does not charge again.
+export async function unlockTest(studentId: number, testId: number): Promise<UnlockOutcome> {
+  const check = await checkUnlockable(studentId, testId);
+  if (!check.ok) return check;
+  if (check.alreadyUnlocked) return { ok: true, price: 0, alreadyUnlocked: true };
+  const plan = check.plan;
 
   const connection = await pool.getConnection();
   try {

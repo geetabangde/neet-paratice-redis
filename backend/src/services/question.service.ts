@@ -134,9 +134,126 @@ export async function topicBelongsToSubject(topicId: number, subjectId: number):
   return rows.length === 1;
 }
 
-export async function listQuestions(): Promise<Question[]> {
-  const [rows] = await pool.query<QuestionRow[]>(`SELECT ${COLUMNS} FROM questions ORDER BY id DESC`);
-  return rows.map(toQuestion);
+// What the admin's Question Bank can search and filter by. A null filter is not applied.
+export interface QuestionFilters {
+  // Matched against the question text and the id
+  search: string;
+  subjectId: number | null;
+  topicId: number | null;
+  difficulty: Difficulty | null;
+  type: QuestionType | null;
+  status: QuestionStatus | null;
+}
+
+export interface QuestionPage {
+  questions: Question[];
+  // How many questions match all the filters (not only this page)
+  total: number;
+  // The page that was returned: the one asked for, or the last page when that no longer exists
+  page: number;
+  pageSize: number;
+  // How many match every filter except the status, for the All / Published / Drafts tabs
+  counts: { all: number; published: number; draft: number };
+}
+
+// The question text may be HTML (the editor): searching it as it is would find "p", "img" or "src" in every question that has a
+// paragraph or a picture. So the tags are taken out first, in the database. A database without REGEXP_REPLACE (MySQL before 8,
+// MariaDB before 10.0.5) searches the text as it is.
+let regexpReplaceWorks: boolean | null = null;
+async function searchableText(): Promise<string> {
+  if (regexpReplaceWorks === null) {
+    try {
+      await pool.query("SELECT REGEXP_REPLACE('<b>a</b>', '<[^>]*>', ' ')");
+      regexpReplaceWorks = true;
+    } catch {
+      regexpReplaceWorks = false;
+    }
+  }
+  return regexpReplaceWorks ? "REGEXP_REPLACE(question_text, '<[^>]*>', ' ')" : "question_text";
+}
+
+// A "%" or "_" typed by the admin must be searched for, not act as a wildcard
+function escapeLike(text: string): string {
+  return text.replace(/[\\%_]/g, (char) => `\\${char}`);
+}
+
+// One page of the question bank. Search, filters and paging all run in the database, so the list stays quick
+// when the bank holds many thousands of questions: only the questions of the page leave the database.
+export async function listQuestionPage(filters: QuestionFilters, requestedPage: number, pageSize: number): Promise<QuestionPage> {
+  const conditions: string[] = [];
+  const params: (string | number)[] = [];
+  const term = filters.search.trim();
+  if (term !== "") {
+    const like = `%${escapeLike(term)}%`;
+    conditions.push(`(${await searchableText()} LIKE ? OR CAST(id AS CHAR) LIKE ?)`);
+    params.push(like, like);
+  }
+  if (filters.subjectId !== null) {
+    conditions.push("subject_id = ?");
+    params.push(filters.subjectId);
+  }
+  if (filters.topicId !== null) {
+    conditions.push("topic_id = ?");
+    params.push(filters.topicId);
+  }
+  if (filters.difficulty !== null) {
+    conditions.push("difficulty = ?");
+    params.push(filters.difficulty);
+  }
+  if (filters.type !== null) {
+    conditions.push("type = ?");
+    params.push(filters.type);
+  }
+  const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
+
+  // The tab counts ignore the status filter, so each tab shows how many it would give
+  const [countRows] = await pool.query<(RowDataPacket & { status: QuestionStatus; total: number })[]>(
+    `SELECT status, COUNT(*) AS total FROM questions ${where} GROUP BY status`,
+    params,
+  );
+  const counts = { all: 0, published: 0, draft: 0 };
+  for (const row of countRows) {
+    counts[row.status] = Number(row.total);
+    counts.all += Number(row.total);
+  }
+
+  const total = filters.status === null ? counts.all : counts[filters.status];
+  const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(Math.max(1, requestedPage), pageCount);
+
+  const pageConditions = filters.status === null ? conditions : [...conditions, "status = ?"];
+  const pageParams = filters.status === null ? params : [...params, filters.status];
+  const pageWhere = pageConditions.length > 0 ? `WHERE ${pageConditions.join(" AND ")}` : "";
+  const [rows] = await pool.query<QuestionRow[]>(
+    `SELECT ${COLUMNS} FROM questions ${pageWhere} ORDER BY id DESC LIMIT ? OFFSET ?`,
+    [...pageParams, pageSize, (page - 1) * pageSize],
+  );
+  return { questions: rows.map(toQuestion), total, page, pageSize, counts };
+}
+
+// How many questions the bank holds, and how many belong to each subject and topic. The admin uses it for the dashboard and
+// the subject pages, which only need numbers: they must not load every question for that.
+export interface QuestionCounts {
+  total: number;
+  published: number;
+  draft: number;
+  bySubject: Record<string, number>;
+  byTopic: Record<string, number>;
+}
+
+export async function getQuestionCounts(): Promise<QuestionCounts> {
+  const [rows] = await pool.query<(RowDataPacket & { subjectId: number | null; topicId: number | null; status: QuestionStatus; total: number })[]>(
+    "SELECT subject_id AS subjectId, topic_id AS topicId, status, COUNT(*) AS total FROM questions GROUP BY subject_id, topic_id, status",
+  );
+  const counts: QuestionCounts = { total: 0, published: 0, draft: 0, bySubject: {}, byTopic: {} };
+  for (const row of rows) {
+    const n = Number(row.total);
+    counts.total += n;
+    counts[row.status] += n;
+    if (row.subjectId !== null) counts.bySubject[String(row.subjectId)] = (counts.bySubject[String(row.subjectId)] ?? 0) + n;
+    if (row.topicId !== null) counts.byTopic[String(row.topicId)] = (counts.byTopic[String(row.topicId)] ?? 0) + n;
+  }
+  return counts;
 }
 
 export async function getQuestion(id: number): Promise<Question | null> {

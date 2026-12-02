@@ -45,7 +45,15 @@ function ProfileMenu() {
       </MenuLink>
       <MenuLink href={STUDENT_SITE_URL}>View student site</MenuLink>
       <MenuSeparator />
-      <MenuLink href="/login" onClick={logout} icon={<LogOut className="h-4 w-4" aria-hidden="true" />}>
+      <MenuLink
+        href="/login"
+        onClick={(event) => {
+          // logout() ends the sign-in on the server first and then opens the login page itself
+          event.preventDefault();
+          logout();
+        }}
+        icon={<LogOut className="h-4 w-4" aria-hidden="true" />}
+      >
         <span className="text-red-600">Logout</span>
       </MenuLink>
     </Dropdown>

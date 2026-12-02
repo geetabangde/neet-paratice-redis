@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { goToPayu } from "@/lib/payu";
 import { clearToken, getToken } from "@/lib/studentAuth";
-import { unlockTest, type SeriesTest } from "@/lib/studentContent";
+import { unlockTest, type PaymentMode, type SeriesTest } from "@/lib/studentContent";
 import { useModalDialog } from "./useModalDialog";
 
 const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
@@ -14,14 +15,17 @@ type UnlockTestDialogProps = {
   test: SeriesTest | null;
   // What unlocking one test costs. null = it is not offered: the student can only choose an All Access plan.
   price: number | null;
+  // How paying works on the server: demo (the test opens at once, no money), payu (the PayU page) or off
+  paymentMode: PaymentMode;
   onClose: () => void;
   // Called after the test was unlocked, with its id, so the list can show it as open
   onUnlocked: (testId: number) => void;
 };
 
 // A test that is not free: pay for just this test (the price of the single-test plan), or take an All Access plan.
-// No payment gateway is connected yet: in demo mode the server takes no money and unlocks the test at once.
-export default function UnlockTestDialog({ test, price, onClose, onUnlocked }: UnlockTestDialogProps) {
+// In demo mode the server takes no money and unlocks the test at once. With PayU the student is sent to PayU's page and the test
+// opens when PayU confirms the payment (the result page then shows it).
+export default function UnlockTestDialog({ test, price, paymentMode, onClose, onUnlocked }: UnlockTestDialogProps) {
   const router = useRouter();
   const ref = useModalDialog(test !== null);
   const [paying, setPaying] = useState(false);
@@ -37,6 +41,10 @@ export default function UnlockTestDialog({ test, price, onClose, onUnlocked }: U
     setPaying(true);
     setError(null);
     const result = await unlockTest(token, test.id);
+    if (result.ok && result.data.payment) {
+      goToPayu(result.data.payment);
+      return;
+    }
     setPaying(false);
     if (result.ok) {
       onClose();
@@ -73,13 +81,15 @@ export default function UnlockTestDialog({ test, price, onClose, onUnlocked }: U
               <button
                 suppressHydrationWarning
                 type="button"
-                disabled={paying}
+                disabled={paying || paymentMode === "off"}
                 onClick={() => void pay()}
                 className="mt-3 w-full rounded-lg bg-accent px-4 py-2.5 text-xs font-semibold text-white hover:bg-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
               >
-                {paying ? "Processing..." : `Pay ${rupees(price)} and unlock`}
+                {paying ? (paymentMode === "payu" ? "Taking you to PayU..." : "Processing...") : `Pay ${rupees(price)} and unlock`}
               </button>
-              <p className="mt-2 text-center text-[11px] text-slate-500">Demo mode: no money is taken.</p>
+              <p className="mt-2 text-center text-[11px] text-slate-500">
+                {paymentMode === "demo" ? "Demo mode: no money is taken." : paymentMode === "payu" ? "You pay on PayU's secure page." : "Online payment is not available yet."}
+              </p>
             </div>
           ) : null}
 

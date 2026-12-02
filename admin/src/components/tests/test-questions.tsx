@@ -21,6 +21,7 @@ import { cn } from "@/lib/cn";
 import { plural } from "@/lib/format";
 import { imageUrl, uploadQuestionImage } from "@/lib/images-api";
 import { openBundle, uploadPictures } from "@/lib/import-bundle";
+import { isBlank, plainText } from "@/lib/rich-text";
 import { downloadTestQuestionSample, downloadTestQuestionTemplate, readTestQuestionFile, type ImportedQuestion, type ReadProblem } from "@/lib/import-test-questions";
 import {
   addTestQuestions,
@@ -292,7 +293,7 @@ function QuestionAuthor({ test }: { test: MockTest }) {
               <div className="flex flex-wrap items-start gap-3">
                 <span className="flex h-8 min-w-8 items-center justify-center rounded-lg bg-indigo-50 px-2 text-sm font-semibold text-indigo-700">{index + 1}</span>
                 <div className="min-w-0 flex-1 basis-64">
-                  <p className="whitespace-pre-line text-sm font-medium text-slate-900">{question.text}</p>
+                  <RichText value={question.text} className="text-sm font-medium text-slate-900" />
                   {question.imageToken ? (
                     <a href={imageUrl(question.imageToken)} target="_blank" rel="noopener noreferrer" title="Open the image" className="mt-2 inline-block">
                       {/* The picture comes from the API, not from this panel: a plain <img> shows it */}
@@ -394,8 +395,9 @@ const emptyForm: FormValues = { text: "", type: "single", options: { A: "", B: "
 
 function validate(values: FormValues): FormErrors {
   const errors: FormErrors = {};
-  if (!values.text.trim()) errors.text = "Write the question.";
-  if (OPTION_KEYS.some((key) => !values.options[key].trim())) errors.options = "Write all four options.";
+  if (isBlank(values.text)) errors.text = "Write the question.";
+  else if (plainText(values.text).length > 5000) errors.text = "The question must be 5000 characters or fewer.";
+  if (OPTION_KEYS.some((key) => isBlank(values.options[key]))) errors.options = "Write all four options.";
   if (values.correct.length === 0) errors.correct = "Choose the right answer.";
   else if (values.type === "multiple" && values.correct.length < 2) errors.correct = "A multiple-answer question needs at least two right options.";
   return errors;
@@ -480,7 +482,8 @@ function QuestionForm({
     if (saved && addAnother) {
       setValues(emptyForm);
       setImage(null);
-      document.getElementById("test-question-text")?.focus();
+      // The editor's text box is the element with the role "textbox" named "Question"
+      document.querySelector<HTMLElement>('[role="textbox"][aria-label="Question"]')?.focus();
     }
   }
 
@@ -490,17 +493,17 @@ function QuestionForm({
         <CardContent className="space-y-5 sm:p-6">
           <h2 className="text-base font-semibold text-slate-900">{initial ? `Edit question ${initial.position}` : "New question"}</h2>
 
-          <TextAreaField
-            id="test-question-text"
+          <RichTextEditor
             label="Question"
             required
-            rows={3}
+            minHeightClass="min-h-[6rem]"
             value={values.text}
-            onChange={(e) => {
-              setValues((prev) => ({ ...prev, text: e.target.value }));
+            onChange={(html) => {
+              setValues((prev) => ({ ...prev, text: html }));
               setErrors((prev) => ({ ...prev, text: undefined }));
             }}
             error={errors.text}
+            hint="Use the bar for bold, lists, tables, links and pictures. A picture can also be pasted or dropped in."
           />
 
           <div>
@@ -566,7 +569,7 @@ function QuestionForm({
             label="Explanation"
             value={values.explanation}
             onChange={(html) => setValues((prev) => ({ ...prev, explanation: html }))}
-            hint="Students see this, with the right answer, only after they submit the test. Use the bar for bold, lists, tables and links."
+            hint="Students see this, with the right answer, only after they submit the test. Use the bar for bold, lists, tables, links and pictures."
           />
           <TextAreaField
             label="Reference"

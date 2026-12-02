@@ -68,3 +68,5 @@ body {
 .rich-content th { background: #e0f4f9; font-weight: 600; }
 .rich-content sub { vertical-align: sub; font-size: 0.75em; }
 .rich-content sup { vertical-align: super; font-size: 0.75em; }
+/* Pictures put in with the editor: never wider than the text */
+.rich-content img { max-width: 100%; height: auto; max-height: 24rem; vertical-align: middle; border-radius: 0.375rem; }

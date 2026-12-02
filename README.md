@@ -76,6 +76,36 @@ Redis (optional): set `REDIS_URL` in `backend/.env` (for example `redis://localh
 
 Leave `REDIS_URL` empty to run without Redis: nothing is cached and each server counts its own limits. A Redis that is down never breaks the site (a cache lookup that fails is a miss, a limit that cannot be counted lets the request through, and the problem is written to the log). Check it at http://localhost:5000/api/health/redis. To get a Redis on your computer: `docker run -d --name neet-redis -p 127.0.0.1:6379:6379 --restart unless-stopped redis:7-alpine` (Docker Desktop must be running), or Memurai on Windows.
 
+Payment through PayU:
+
+- Set `PAYMENT_MODE=payu`, and from your own PayU dashboard (Payment Gateway > Key Salt) `PAYU_KEY` and `PAYU_SALT`. `PAYU_ENV=test` (the default) uses PayU's test pages and no real money moves; use the TEST key and salt with it. `PAYU_ENV=live` takes real money and needs the LIVE key and salt. Set `API_PUBLIC_URL` to the address of this backend on the internet: PayU sends the student back to `API_PUBLIC_URL/api/payments/payu/return`, and can call `API_PUBLIC_URL/api/payments/payu/webhook` (set that address in the PayU dashboard as the webhook).
+- **How it works:** "Proceed to payment" (a plan) or "Pay and unlock" (one test) makes an **order** in the database with the price saved there (the browser sends only the name of the plan), signs the request to PayU with the salt (SHA-512 hash) and sends the student to PayU's page. This site never sees a card or a bank login.
+- **What PayU sends back is not believed.** The hash on it is checked, and then this server asks PayU itself (`verify_payment`, signed with the salt) what happened to that transaction. Only PayU's answer decides, and the amount it reports must be the amount of the order (a mismatch gives nothing and is written in the log as `PAYMENT AMOUNT MISMATCH`).
+- **Once only:** an order is finished in one database transaction together with giving the plan (or unlocking the test), however many times the return page, the webhook and the status page report the same payment. A renewal adds the months to the end of the current plan.
+- **Nothing is lost:** the page the student lands on (`/dashboard/payment/result`) asks the backend what happened and, while PayU has not confirmed, asks again every few seconds. If the callback is lost, the backend asks PayU when that page (or the webhook) comes. A failed payment says why and changes nothing.
+- `PAYMENT_MODE=demo` still activates plans at once without money (testing only). Try a new set-up with PayU's test mode and a test payment before using the live pair. Payment records go to `payment_orders` (and `plan_purchases` when paid); the admin Payments screen does not show them yet.
+
+Student OTP by SMS (MSG91):
+
+- Set `OTP_MODE=msg91` and, from your own MSG91 account, `MSG91_AUTH_KEY` (dashboard > your name > Authkey) and `MSG91_TEMPLATE_ID` (the id of your OTP template). `MSG91_COUNTRY_CODE` is `91` by default.
+- In India an SMS can only go out from a template approved under DLT, so the wording of the SMS is made in the MSG91 dashboard (the template holds `##OTP##`). This site makes and checks the OTP itself and hands it to MSG91 to deliver, so the OTP is never in the answer to the website and only its hash is stored.
+- If MSG91 refuses, does not answer within 10 seconds or cannot be reached, the student sees "We could not send the OTP right now" (502); MSG91's own words (a wrong key, a wrong template) go to the backend log. The Authkey and the OTP are never logged. With `OTP_MODE=msg91` but no Authkey or template id, OTP requests answer 503 "OTP service is not set up yet".
+- `OTP_MODE=demo` still shows the OTP on screen (testing only). Check a new set-up with a real phone number before you open the site to students.
+
+Admin sign-in (sessions):
+
+- **Short token:** the admin panel holds an access token that lives 15 minutes (`ADMIN_ACCESS_TOKEN_EXPIRES_IN`) and keeps it only in the memory of the page, never in localStorage or sessionStorage.
+- **HttpOnly cookie:** what keeps the admin signed in is a cookie that JavaScript cannot read (`hn_admin_refresh`, sent only to `/api/auth/admin/*`). After a reload, or when the access token runs out, the panel gets a new access token with it. Its secret changes with every use, only its hash is stored, and the calls that use it must come from the admin panel (a custom header and the `ADMIN_ORIGIN` origin, so another website cannot trigger them). "Remember me" keeps the cookie 7 days; without it the cookie ends with the browser.
+- **Sign out on the server:** every sign-in is a row in `admin_sessions`, and every admin API call checks that its sign-in is still open. Logout, "Sign out of all devices" (Admin settings), a password change and a password reset end sign-ins at once, so a copied token stops working immediately, not 15 minutes (or a day) later. A sign-in that is idle for 12 hours (7 days with "Remember me") ends, and none lives longer than 30 days.
+- The cookie works when the admin panel and the API are on the same site (`admin-hn.example.com` and `api-hn.example.com` are). For two different sites set `ADMIN_COOKIE_SAMESITE=none` (it needs https). `CORS` answers only `FRONTEND_ORIGIN` and `ADMIN_ORIGIN`.
+
+Admin password:
+
+- **Change password** (signed in): Admin settings > Change password. The current password is asked again. A new password must be 8 to 72 characters with a letter and a number, and not a common one (like `12345678` or the sample passwords of this project). Changing it ends every other sign-in of that admin: a token issued before the change stops working, and the page gets a fresh token.
+- **Forgot password**: the "Forgot password?" link on the login page emails a link to the admin (it works once, for 30 minutes, and only the hash of its secret is stored). The link opens `ADMIN_ORIGIN/reset-password`. The answer is the same for every email, so nobody can find out which emails are admins. Resetting also ends every sign-in of that admin.
+- The email needs a mail server: set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` and `MAIL_FROM` in `backend/.env` (for example the mailbox of your own domain in hPanel). Without `SMTP_HOST` nothing is sent and the link is written to the backend's log, which is enough to try it on your own computer.
+- The tables for this (`admin_password_resets` and the `admins.password_changed_at` column) are made by the backend when it starts, also on an older database.
+
 Going live:
 
 - Set `NODE_ENV=production`. The server then refuses to start while `OTP_MODE` or `PAYMENT_MODE` is `demo`: demo OTP lets anybody log in as any phone number, and demo payment gives plans for free. Connect an SMS provider and a payment gateway first (see `src/services/sms.service.ts`).

@@ -216,8 +216,8 @@ export interface SeriesTest {
 }
 
 // singleTestPrice: what unlocking one test costs (null = that is not offered)
-export function fetchSeriesTests(token: string): Promise<ApiResult<{ tests: SeriesTest[]; singleTestPrice: number | null }>> {
-  return apiGet<{ tests: SeriesTest[]; singleTestPrice: number | null }>("/api/student/tests", token);
+export function fetchSeriesTests(token: string): Promise<ApiResult<{ tests: SeriesTest[]; singleTestPrice: number | null; paymentMode: PaymentMode }>> {
+  return apiGet<{ tests: SeriesTest[]; singleTestPrice: number | null; paymentMode: PaymentMode }>("/api/student/tests", token);
 }
 
 // ---- Taking a test ---------------------------------------------------------------------------
@@ -319,10 +319,37 @@ export function fetchMyPlan(token: string): Promise<ApiResult<{ plan: CurrentPla
   return apiGet<{ plan: CurrentPlan | null }>("/api/student/plan", token);
 }
 
-// Buys a plan for some months. While payment is in demo mode the server takes no money and activates it at once.
+// How paying works on this server: demo (no money, the plan starts at once), payu (the PayU page) or off
+export type PaymentMode = "demo" | "payu" | "off";
+
+// The signed form that sends the browser to PayU's payment page (see goToPayu in lib/payu.ts)
+export interface PaymentForm {
+  action: string;
+  fields: Record<string, string>;
+}
+
+// Buys a plan for some months. In demo mode the server takes no money and activates it at once (plan). With PayU the answer is
+// the form that sends the student to PayU (payment), and the plan starts when PayU confirms.
 // Only the name of the plan is sent: the server uses the price and the months saved with the plan
-export function purchasePlan(token: string, plan: string): Promise<ApiResult<{ plan: CurrentPlan }>> {
-  return apiPost<{ plan: CurrentPlan }>("/api/student/plan/purchase", { plan }, token);
+export function purchasePlan(token: string, plan: string): Promise<ApiResult<{ plan?: CurrentPlan; payment?: PaymentForm }>> {
+  return apiPost<{ plan?: CurrentPlan; payment?: PaymentForm }>("/api/student/plan/purchase", { plan }, token);
+}
+
+// What became of one payment (the page the student lands on after PayU asks this)
+export interface PaymentView {
+  txnid: string;
+  // created = PayU has not confirmed yet
+  status: "created" | "success" | "failed";
+  kind: "plan" | "test";
+  amount: number;
+  // The name of the plan, or the title of the test
+  title: string;
+  message: string;
+  plan: CurrentPlan | null;
+}
+
+export function fetchPayment(token: string, txnid: string): Promise<ApiResult<{ payment: PaymentView }>> {
+  return apiGet<{ payment: PaymentView }>(`/api/student/payments/${encodeURIComponent(txnid)}`, token);
 }
 
 // ---- Plans a student can buy and unlocking one test ------------------------------------------------
@@ -337,13 +364,14 @@ export interface PlanOffer {
   features: string[];
 }
 
-export function fetchPlanOffers(token: string): Promise<ApiResult<{ plans: PlanOffer[] }>> {
-  return apiGet<{ plans: PlanOffer[] }>("/api/student/plans", token);
+export function fetchPlanOffers(token: string): Promise<ApiResult<{ plans: PlanOffer[]; paymentMode: PaymentMode }>> {
+  return apiGet<{ plans: PlanOffer[]; paymentMode: PaymentMode }>("/api/student/plans", token);
 }
 
-// Unlocks one test that is not free, for the price of the single-test plan
-export function unlockTest(token: string, testId: number): Promise<ApiResult<{ price: number }>> {
-  return apiPost<{ price: number }>(`/api/student/tests/${testId}/unlock`, {}, token);
+// Unlocks one test that is not free, for the price of the single-test plan. In demo mode it is unlocked at once (price); with PayU
+// the answer is the form that sends the student to PayU (payment).
+export function unlockTest(token: string, testId: number): Promise<ApiResult<{ price?: number; payment?: PaymentForm }>> {
+  return apiPost<{ price?: number; payment?: PaymentForm }>(`/api/student/tests/${testId}/unlock`, {}, token);
 }
 
 // ---- How many questions a custom module could have ---------------------------------------------------

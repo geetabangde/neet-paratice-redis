@@ -45,17 +45,48 @@ export function detectImageType(bytes: Buffer): "image/png" | "image/jpeg" | "im
   return null;
 }
 
-// Saves a picture and gives back its token. Pictures that no question uses and that are over a week old are removed
-// at the same time (their pieces go with them), so replaced and abandoned uploads do not pile up. A week, not a day,
-// so an admin who uploads a picture and finishes the question much later does not lose it.
-export async function saveImage(fileName: string, mime: string, bytes: Buffer): Promise<string> {
-  await pool.query(
-    "DELETE FROM question_images WHERE created_at < (NOW() - INTERVAL 7 DAY) AND token NOT IN (SELECT image_token FROM questions WHERE image_token IS NOT NULL)" +
+// Removes the pictures that nothing uses and that are over a week old (their pieces go with them), so replaced and abandoned
+// uploads do not pile up. A week, not a day, so an admin who uploads a picture and finishes the question much later does not lose it.
+// A picture is in use when a question or a test question names it (image_token), when a module or a topic uses it, or when its address
+// is inside the HTML of a question text, an option or an explanation (a picture put in with the editor).
+// It looks at most once an hour: the check inside the texts reads them, and it is not needed on every upload.
+let lastCleanup = 0;
+const CLEANUP_EVERY_MS = 60 * 60 * 1000;
+
+async function removeUnusedImages(): Promise<void> {
+  if (Date.now() - lastCleanup < CLEANUP_EVERY_MS) return;
+  lastCleanup = Date.now();
+  const [candidates] = await pool.query<(RowDataPacket & { token: string })[]>(
+    "SELECT token FROM question_images WHERE created_at < (NOW() - INTERVAL 7 DAY) AND token NOT IN (SELECT image_token FROM questions WHERE image_token IS NOT NULL)" +
       " AND token NOT IN (SELECT image_token FROM test_series_questions WHERE image_token IS NOT NULL)" +
-      // A picture a module or a topic uses is in use too
       " AND token NOT IN (SELECT image_token FROM modules WHERE image_token IS NOT NULL)" +
-      " AND token NOT IN (SELECT image_token FROM topics WHERE image_token IS NOT NULL)",
+      " AND token NOT IN (SELECT image_token FROM topics WHERE image_token IS NOT NULL) LIMIT 500",
   );
+  for (const { token } of candidates) {
+    const like = `%/api/images/${token}%`;
+    let used = false;
+    for (const table of ["questions", "test_series_questions"]) {
+      const [rows] = await pool.query<RowDataPacket[]>(
+        `SELECT 1 FROM ${table} WHERE question_text LIKE ? OR option_a LIKE ? OR option_b LIKE ? OR option_c LIKE ? OR option_d LIKE ? OR explanation LIKE ? LIMIT 1`,
+        [like, like, like, like, like, like],
+      );
+      if (rows.length > 0) {
+        used = true;
+        break;
+      }
+    }
+    if (!used) await pool.query("DELETE FROM question_images WHERE token = ?", [token]);
+  }
+}
+
+// Saves a picture and gives back its token (and removes the pictures nobody uses, see above).
+export async function saveImage(fileName: string, mime: string, bytes: Buffer): Promise<string> {
+  try {
+    await removeUnusedImages();
+  } catch (error) {
+    // Tidying up must never stop an upload
+    console.error("Removing unused pictures failed:", error instanceof Error ? error.message : error);
+  }
   const token = randomBytes(16).toString("hex");
   const connection: PoolConnection = await pool.getConnection();
   try {

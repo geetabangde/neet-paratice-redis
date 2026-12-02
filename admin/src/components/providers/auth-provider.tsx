@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { clearToken, fetchProfile, getToken, type AdminUser } from "@/lib/auth";
+import { clearToken, fetchProfile, getToken, logoutAdmin, refreshSession, type AdminUser } from "@/lib/auth";
 
 interface AuthContextValue {
   admin: AdminUser;
@@ -20,8 +20,8 @@ export function useAuth(): AuthContextValue {
 
 type GateState = { status: "checking" } | { status: "unreachable" } | { status: "ready"; admin: AdminUser };
 
-// Wraps every admin page. Without a valid token from the backend, nothing inside is shown
-// and the visitor is sent to /login.
+// Wraps every admin page. Without a sign-in the backend accepts, nothing inside is shown and the visitor is sent to /login.
+// The access token lives only in memory, so after a reload there is none: the HttpOnly cookie is used to ask the backend for one.
 export function AuthGate({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [state, setState] = useState<GateState>({ status: "checking" });
@@ -30,12 +30,16 @@ export function AuthGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     async function check() {
+      // Just signed in on this page: the token is in memory. After a reload it is not, and the cookie gets a new one.
       const token = getToken();
-      if (!token) {
-        router.replace("/login");
-        return;
+      let result: { status: "ok"; admin: AdminUser } | { status: "unauthorized" } | { status: "unreachable" };
+      if (token) {
+        result = await fetchProfile(token);
+        if (result.status === "unauthorized") result = (await refreshSession()).status === "ok" ? await fetchProfile(getToken() ?? "") : { status: "unauthorized" };
+      } else {
+        const refreshed = await refreshSession();
+        result = refreshed.status === "ok" ? { status: "ok", admin: refreshed.admin } : refreshed.status === "expired" ? { status: "unauthorized" } : { status: "unreachable" };
       }
-      const result = await fetchProfile(token);
       if (cancelled) return;
       if (result.status === "ok") {
         setState({ status: "ready", admin: result.admin });
@@ -52,9 +56,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
     };
   }, [router, attempt]);
 
+  // Signing out ends the sign-in on the server first (its token stops working at once), then the login page opens
   const logout = useCallback(() => {
-    clearToken();
-    router.replace("/login");
+    void logoutAdmin().finally(() => router.replace("/login"));
   }, [router]);
 
   if (state.status === "ready") {

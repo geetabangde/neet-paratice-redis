@@ -1,11 +1,12 @@
 "use client";
 
 import { Eye, EyeOff, Lock, Mail } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox, TextField } from "@/components/ui/form-controls";
-import { loginAdmin, saveToken } from "@/lib/auth";
+import { loginAdmin } from "@/lib/auth";
 
 interface LoginErrors {
   email?: string;
@@ -39,13 +40,12 @@ export function LoginForm() {
 
     setServerError("");
     setLoading(true);
-    const result = await loginAdmin(email.trim(), password);
+    const result = await loginAdmin(email.trim(), password, remember);
     if (!result.ok) {
       setServerError(result.message);
       setLoading(false);
       return;
     }
-    saveToken(result.token, remember);
     router.replace("/dashboard");
   }
 
@@ -92,7 +92,12 @@ export function LoginForm() {
         </p>
       ) : null}
 
-      <Checkbox label="Remember me" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
+      <div className="flex items-center justify-between gap-3">
+        <Checkbox label="Remember me" checked={remember} onChange={(event) => setRemember(event.target.checked)} />
+        <Link href="/forgot-password" className="text-sm font-medium text-indigo-600 hover:text-indigo-700">
+          Forgot password?
+        </Link>
+      </div>
 
       <Button type="submit" size="lg" loading={loading} className="w-full">
         {loading ? "Signing in…" : "Sign in"}

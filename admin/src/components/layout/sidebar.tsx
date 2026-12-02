@@ -84,7 +84,9 @@ export function Sidebar({ collapsed, onNavigate }: SidebarProps) {
       <div className="shrink-0 space-y-1 border-t border-white/10 p-3">
         <Link
           href="/login"
-          onClick={() => {
+          onClick={(event) => {
+            // logout() ends the sign-in on the server first and then opens the login page itself
+            event.preventDefault();
             logout();
             onNavigate();
           }}

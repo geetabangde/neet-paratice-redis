@@ -6,11 +6,11 @@ import { useAdminStore } from "@/components/providers/admin-store-provider";
 import { statTrends, trendComparison } from "@/data/dashboard";
 import { formatCompact, formatNumber } from "@/lib/format";
 
-// The six numbers at the top of the dashboard. They are counted from the shared store,
-// so adding a student or a question changes them straight away. The percentage changes
+// The six numbers at the top of the dashboard. They are counted from the shared store (the question total comes from
+// the question counts the server gave), so adding a student or a question changes them straight away. The percentage changes
 // are fixed dummy numbers.
 export function StatsGrid() {
-  const { students, questions, tests, payments } = useAdminStore();
+  const { students, questionCounts, tests, payments } = useAdminStore();
 
   const revenue = payments
     .filter((payment) => payment.status === "success")
@@ -41,7 +41,7 @@ export function StatsGrid() {
       />
       <StatCard
         label="Total questions"
-        value={formatNumber(questions.items.length)}
+        value={formatNumber(questionCounts.total)}
         icon={FileQuestion}
         tone="blue"
         change={statTrends.questions}

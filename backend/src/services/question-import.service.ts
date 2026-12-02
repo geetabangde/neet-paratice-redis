@@ -1,6 +1,6 @@
 import type { PoolConnection, ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { pool } from "../config/db";
-import { cleanRich } from "./rich-text.service";
+import { cleanRich, plainLength } from "./rich-text.service";
 import {
   findQuestionProblem,
   questionValues,
@@ -114,9 +114,9 @@ export async function importQuestions(rows: RawRow[], options: { createMissing: 
       problems.push({ row: rowNumber, message });
     };
 
-    const text = cell(row, "question");
+    const text = cleanRich(cell(row, "question"));
     if (text === "") return fail("The question text is empty.");
-    if (text.length > 1000) return fail("The question text is longer than 1000 characters.");
+    if (plainLength(text) > 1000) return fail("The question text is longer than 1000 characters.");
 
     const subjectName = cell(row, "subject");
     const subject = subjectByName.get(lower(subjectName));

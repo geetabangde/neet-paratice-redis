@@ -28,7 +28,7 @@ const byCreation = <T extends { id: string }>(a: T, b: T) => Number(a.id) - Numb
 // The page behind the eye button of a subject: its modules, and the topics inside each module.
 // Modules and topics are added, edited and deleted here, so they need no menu entry of their own.
 export function SubjectDetail({ id }: { id: string }) {
-  const { subjects, modules, topics, questions, contentStatus, reloadContent, removeModule, removeTopic } = useAdminStore();
+  const { subjects, modules, topics, questionCounts, contentStatus, reloadContent, removeModule, removeTopic } = useAdminStore();
   const toast = useToast();
 
   const [moduleModal, setModuleModal] = useState<ModuleModalState>(null);
@@ -73,7 +73,7 @@ export function SubjectDetail({ id }: { id: string }) {
 
   const subjectModules = modules.items.filter((m) => m.subjectId === subject.id).sort(byCreation);
   const topicsOf = (moduleId: string) => topics.items.filter((t) => t.moduleId === moduleId).sort(byCreation);
-  const questionsOf = (moduleId: string) => topicsOf(moduleId).reduce((sum, t) => sum + topicQuestionCount(t.id, questions.items), 0);
+  const questionsOf = (moduleId: string) => topicsOf(moduleId).reduce((sum, t) => sum + topicQuestionCount(t.id, questionCounts), 0);
 
   const totalTopics = subjectModules.reduce((sum, m) => sum + topicsOf(m.id).length, 0);
   const totalQuestions = subjectModules.reduce((sum, m) => sum + questionsOf(m.id), 0);
@@ -216,7 +216,7 @@ export function SubjectDetail({ id }: { id: string }) {
                   ) : (
                     <ul className="divide-y divide-slate-100">
                       {moduleTopics.map((topic) => {
-                        const count = topicQuestionCount(topic.id, questions.items);
+                        const count = topicQuestionCount(topic.id, questionCounts);
                         return (
                           <li key={topic.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
                             {topic.imageToken ? (
@@ -303,7 +303,7 @@ export function SubjectDetail({ id }: { id: string }) {
           deletingTopic ? (
             <>
               <strong className="text-slate-900">{deletingTopic.name}</strong> will be deleted together with{" "}
-              <strong>{plural(topicQuestionCount(deletingTopic.id, questions.items), "question")}</strong>. This cannot be undone.
+              <strong>{plural(topicQuestionCount(deletingTopic.id, questionCounts), "question")}</strong>. This cannot be undone.
             </>
           ) : null
         }

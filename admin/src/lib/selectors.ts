@@ -1,4 +1,4 @@
-import type { MockTest, Module, Question, TestResult, Topic } from "@/types";
+import type { MockTest, Module, QuestionCounts, TestResult, Topic } from "@/types";
 
 // Small calculations that are used on more than one page
 
@@ -6,16 +6,16 @@ export function indexById<T extends { id: string }>(items: T[]): Map<string, T> 
   return new Map(items.map((item) => [item.id, item]));
 }
 
-export function subjectStats(subjectId: string, modules: Module[], topics: Topic[], questions: Question[]) {
+export function subjectStats(subjectId: string, modules: Module[], topics: Topic[], counts: QuestionCounts) {
   return {
     totalModules: modules.filter((m) => m.subjectId === subjectId).length,
     totalTopics: topics.filter((t) => t.subjectId === subjectId).length,
-    totalQuestions: questions.filter((q) => q.subjectId === subjectId).length,
+    totalQuestions: counts.bySubject[subjectId] ?? 0,
   };
 }
 
-export function topicQuestionCount(topicId: string, questions: Question[]): number {
-  return questions.filter((q) => q.topicId === topicId).length;
+export function topicQuestionCount(topicId: string, counts: QuestionCounts): number {
+  return counts.byTopic[topicId] ?? 0;
 }
 
 export function testTotals(test: MockTest) {

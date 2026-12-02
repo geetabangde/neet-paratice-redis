@@ -3,10 +3,13 @@
 import { BookOpen, ClipboardList, FileQuestion, Search, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useAdminStore } from "@/components/providers/admin-store-provider";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useDismiss } from "@/hooks/use-dismiss";
 import { cn } from "@/lib/cn";
+import { fetchQuestionPage } from "@/lib/questions-api";
+import { preview } from "@/lib/rich-text";
 
 interface SearchHit {
   id: string;
@@ -18,22 +21,48 @@ interface SearchHit {
 }
 
 const MAX_HITS = 8;
+const NO_HITS: SearchHit[] = [];
 
 // The search box in the header. It looks through students, subjects, questions and tests
-// and links straight to what it finds.
+// and links straight to what it finds. The students, subjects and tests are searched in the panel; the questions are searched
+// by the server (the question bank can be very large), a moment after the admin stops typing.
 export function GlobalSearch({ className }: { className?: string }) {
   const router = useRouter();
-  const { students, subjects, questions, tests } = useAdminStore();
+  const { students, subjects, tests } = useAdminStore();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useDismiss(ref, open, () => setOpen(false));
 
+  const term = query.trim();
+  const searchTerm = useDebouncedValue(term, 250);
+  // The questions the server found, and for which words
+  const [found, setFound] = useState<{ term: string; hits: SearchHit[] }>({ term: "", hits: [] });
+
+  useEffect(() => {
+    if (searchTerm.length < 2) return;
+    let cancelled = false;
+    void fetchQuestionPage({ page: 1, pageSize: MAX_HITS, search: searchTerm, subjectId: "", topicId: "", difficulty: "", type: "", status: "" }).then((result) => {
+      if (cancelled) return;
+      const hits: SearchHit[] = result.ok
+        ? result.data.questions.map((q) => ({ id: q.id, group: "Questions", title: preview(q.text), detail: q.id, href: `/questions/${q.id}/edit`, icon: FileQuestion }))
+        : [];
+      setFound({ term: searchTerm, hits });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [searchTerm]);
+
+  // Questions are shown only for the words that were asked about. Until the server answers, the others show alone.
+  const searching = term.length >= 2 && found.term !== term;
+  const questionHits = term.length >= 2 && found.term === term ? found.hits : NO_HITS;
+
   const hits = useMemo<SearchHit[]>(() => {
-    const term = query.trim().toLowerCase();
-    if (term.length < 2) return [];
-    const has = (...texts: string[]) => texts.some((text) => text.toLowerCase().includes(term));
+    const lower = term.toLowerCase();
+    if (lower.length < 2) return [];
+    const has = (...texts: string[]) => texts.some((text) => text.toLowerCase().includes(lower));
 
     return [
       ...students.items
@@ -42,14 +71,12 @@ export function GlobalSearch({ className }: { className?: string }) {
       ...subjects.items
         .filter((s) => has(s.name))
         .map((s) => ({ id: s.id, group: "Subjects", title: s.name, detail: "Subject", href: "/subjects", icon: BookOpen })),
-      ...questions.items
-        .filter((q) => has(q.text, q.id))
-        .map((q) => ({ id: q.id, group: "Questions", title: q.text, detail: q.id, href: `/questions/${q.id}/edit`, icon: FileQuestion })),
+      ...questionHits,
       ...tests.items
         .filter((t) => has(t.title))
         .map((t) => ({ id: t.id, group: "Tests", title: t.title, detail: t.status, href: `/tests/${t.id}/edit`, icon: ClipboardList })),
     ].slice(0, MAX_HITS);
-  }, [query, students.items, subjects.items, questions.items, tests.items]);
+  }, [term, students.items, subjects.items, questionHits, tests.items]);
 
   function go(href: string) {
     setOpen(false);
@@ -77,14 +104,14 @@ export function GlobalSearch({ className }: { className?: string }) {
       />
 
       <p className="sr-only" aria-live="polite">
-        {open && query.trim().length >= 2 ? `${hits.length} results` : ""}
+        {open && term.length >= 2 && !searching ? `${hits.length} results` : ""}
       </p>
 
-      {open && query.trim().length >= 2 ? (
+      {open && term.length >= 2 ? (
         <div className="absolute inset-x-0 top-full z-40 mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
           {hits.length === 0 ? (
             <p className="px-4 py-6 text-center text-sm text-slate-500">
-              Nothing found for &ldquo;{query.trim()}&rdquo;
+              {searching ? "Searching…" : <>Nothing found for &ldquo;{term}&rdquo;</>}
             </p>
           ) : (
             <ul className="max-h-80 overflow-y-auto py-1.5">

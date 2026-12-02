@@ -3,7 +3,8 @@
 // It needs no database connection and contains no secrets. The admin account is made separately
 // (npm run admin:sql), because it needs a password hash.
 import { mkdirSync, writeFileSync } from "node:fs";
-import { CREATE_ADMINS_TABLE } from "../services/auth.service";
+import { CREATE_ADMIN_SESSIONS_TABLE } from "../services/admin-session.service";
+import { CREATE_ADMINS_TABLE, CREATE_ADMIN_RESET_TABLE } from "../services/auth.service";
 import { CREATE_BOOKMARKS_TABLE } from "../services/bookmark.service";
 import { CREATE_CUSTOM_MODULE_TABLES } from "../services/custom-module.service";
 import { CREATE_MODULES_TABLE } from "../services/module.service";
@@ -25,6 +26,8 @@ const text = (value: string) => `'${value.replace(/\\/g, "\\\\").replace(/'/g, "
 // Same order as db-setup.ts: a table must exist before another one points to it
 const tables = [
   CREATE_ADMINS_TABLE,
+  CREATE_ADMIN_RESET_TABLE,
+  CREATE_ADMIN_SESSIONS_TABLE,
   CREATE_SUBJECTS_TABLE,
   CREATE_MODULES_TABLE,
   CREATE_TOPICS_TABLE,
