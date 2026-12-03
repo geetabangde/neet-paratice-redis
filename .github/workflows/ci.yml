@@ -1,0 +1,149 @@
+# GitHub Actions workflow: "CI" (Continuous Integration)
+# =====================================================================================================================
+# Kya karta hai? / What does it do?
+#   Jab bhi aap code GitHub par push karte hain (ya Pull Request kholte hain), GitHub ek naya Linux computer chalu karta hai
+#   aur neeche likhe kaam apne aap karta hai. Agar kuch toot gaya (type error, lint error, build fail) to us commit par
+#   laal X ❌ dikhta hai; sab theek ho to hara tick ✅. Isse live (Hostinger) par jaane se pehle galti pakdi jaati hai.
+#
+# Kahan dikhta hai? / Where do I see it?
+#   GitHub par apni repository kholo -> upar "Actions" tab -> "CI" -> koi bhi run kholo.
+#   Har job (backend, admin, frontend) ka alag box hota hai; box kholo to har step ka log milta hai.
+#
+# Ye file kahan rehti hai? Repository mein .github/workflows/ci.yml. Is folder ki har .yml file ek workflow hoti hai.
+#
+# NOTE: Abhi isme sirf "check" hai (code sahi hai ya nahi). Live server par apne aap upload (deploy) nahi karta.
+# =====================================================================================================================
+
+name: CI
+
+# ---- Kab chalega? (triggers) ------------------------------------------------------------------------------------
+on:
+  # main branch par har push par
+  push:
+    branches: [main]
+  # Har Pull Request par (kisi bhi branch se main ki taraf)
+  pull_request:
+  # Haath se bhi chala sakte hain: GitHub > Actions > CI > "Run workflow" button
+  workflow_dispatch:
+
+# Ek hi branch par naya push aaye to purana (adhoora) run band kar do, taaki time aur minutes bachein.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Workflow ko sirf code padhne ki ijazat chahiye (kuch likhne ki nahi). Ye security ke liye achha hai.
+permissions:
+  contents: read
+
+# Node ka version: README mein 20.9 ya naya likha hai, 22 recommended. Teeno jobs yehi use karte hain.
+env:
+  NODE_VERSION: "22"
+
+# ---- Kaam (jobs) --------------------------------------------------------------------------------------------------
+# Teeno jobs ek saath (parallel) chalte hain, kyunki frontend, admin aur backend alag-alag apps hain.
+jobs:
+  # ---------------------------------------------------------------------------------------------------------------
+  # 1) Backend (Express + MySQL API) - folder: backend/
+  # ---------------------------------------------------------------------------------------------------------------
+  backend:
+    name: Backend (typecheck + build)
+    runs-on: ubuntu-latest
+    # Neeche ke saare "run:" commands backend/ folder ke andar chalenge
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      # Step 1: repository ka code is naye computer par download karo
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      # Step 2: Node install karo. cache: npm = packages ek baar download hote hain aur agle run mein jaldi mil jaate hain
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      # Step 3: "npm ci" = package-lock.json mein likhe bilkul wahi versions install karta hai (npm install se zyada pakka)
+      - name: Install packages
+        run: npm ci
+
+      # Step 4: TypeScript check - galat type, galat naam, adhoora code yahan pakda jaata hai
+      - name: Typecheck
+        run: npm run typecheck
+
+      # Step 5: backend ko dist/ mein compile karo (jaise hosting par chalega: "npm start" -> node dist/server.js)
+      - name: Build
+        run: npm run build
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # 2) Admin panel (Next.js) - folder: admin/
+  # ---------------------------------------------------------------------------------------------------------------
+  admin:
+    name: Admin panel (lint + typecheck + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: admin/package-lock.json
+
+      - name: Install packages
+        run: npm ci
+
+      # Lint = code ke style aur aam galtiyon ki jaanch (ESLint). Jaise: React hooks ke galat istemal.
+      - name: Lint
+        run: npm run lint
+
+      # Production build, bilkul waisa jaisa hosting par banta hai. Isse pata chalta hai ki site live jaane layak hai.
+      # (Live addresses NEXT_PUBLIC_* sirf asli hosting build mein lagte hain; yahan default addresses se bhi build ban jaata hai.)
+      # Build typecheck se PEHLE hai: Next.js build ke dauran kuch type files (jaise LayoutProps / PageProps) khud banata hai
+      # (.next/types folder), aur GitHub ke naye computer par wo tab tak maujood nahi hoti.
+      - name: Build
+        run: npm run build
+
+      - name: Typecheck
+        run: npm run typecheck
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # 3) Student website (Next.js) - folder: frontend/
+  # ---------------------------------------------------------------------------------------------------------------
+  frontend:
+    name: Student site (lint + typecheck + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v4
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      # Build typecheck se pehle (wajah admin job mein likhi hai: Next ki khud ki type files build se banti hain)
+      - name: Build
+        run: npm run build
+
+      # frontend/package.json mein "typecheck" script nahi hai, isliye seedha TypeScript chalate hain
+      - name: Typecheck
+        run: npx tsc --noEmit

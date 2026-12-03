@@ -106,6 +106,14 @@ Admin password:
 - The email needs a mail server: set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` and `MAIL_FROM` in `backend/.env` (for example the mailbox of your own domain in hPanel). Without `SMTP_HOST` nothing is sent and the link is written to the backend's log, which is enough to try it on your own computer.
 - The tables for this (`admin_password_resets` and the `admins.password_changed_at` column) are made by the backend when it starts, also on an older database.
 
+Text editor with pictures:
+
+- In the admin panel the **question text**, the four **options** and the **explanation** (Question Bank, and the questions of a test) are written in the same editor: bold, italic, underline, sub/superscript, lists, links, tables and **pictures**. Press the picture button in the bar, or paste a screenshot / drop a picture file into the text. PNG, JPG, WebP or GIF, up to 2 MB each; the picture is uploaded at once and shown in the text. To take one out, click it and press Delete.
+- The text is saved as HTML. A picture is saved as `/api/images/<token>` (no server address, so it keeps working when the API moves). The backend cleans the HTML on every save (`src/services/rich-text.service.ts`): only the formatting above survives, and **only pictures uploaded to this server** are kept. A picture from another website, a `data:` picture, scripts and event handlers are removed. Plain-text questions (older ones and imported ones) stay as they are and are shown as text.
+- The limit of 1000 characters for a question text counts the words, not the tags. Search in the Question Bank looks at the words only (the database needs `REGEXP_REPLACE`: MySQL 8 or MariaDB 10.0.5+; on an older one it searches the raw text).
+- Pictures nobody uses and that are more than a week old are deleted (checked at most once an hour, when a picture is uploaded). A picture is "in use" when a question names it as its separate image, or when its address is inside a question text, option or explanation. When the backend starts it also cleans older rows that contain tags.
+- Deploy the backend, the admin panel and the student website together: an older student website shows a question text that holds HTML as raw tags.
+
 Going live:
 
 - Set `NODE_ENV=production`. The server then refuses to start while `OTP_MODE` or `PAYMENT_MODE` is `demo`: demo OTP lets anybody log in as any phone number, and demo payment gives plans for free. Connect an SMS provider and a payment gateway first (see `src/services/sms.service.ts`).
@@ -116,6 +124,16 @@ Going live:
 
 - Real `.env` files hold secrets. They are ignored by Git and must never be committed.
 - `backend/.env.example` and `admin/.env.example` show the names of the settings with placeholder values. They are safe to commit.
+
+## Automatic checks on GitHub (GitHub Actions)
+
+The file [.github/workflows/ci.yml](.github/workflows/ci.yml) is a **workflow**: GitHub runs it by itself on every push to `main` and on every Pull Request (and by hand: GitHub > Actions > CI > Run workflow). The file has comments that explain every line.
+
+- It starts three jobs side by side, one per app: **backend** (`npm ci`, typecheck, build), **admin** and **frontend** (`npm ci`, lint, build, then typecheck: Next.js makes some of its type files while it builds, so a fresh computer needs the build first). These are the same commands you run on your own computer.
+- Where to look: your repository on GitHub > the **Actions** tab > **CI** > a run > a job > a step (the log of that step). A green tick ✅ on a commit means all three jobs passed; a red cross ❌ means one failed: open it, find the step with the red mark, and read the error at the end of its log.
+- It only **checks** the code. It does not upload anything to Hostinger. It does not run the database tests (there are no automated tests in the repository yet).
+- To make a red cross block a bad merge: GitHub > Settings > Branches > add a rule for `main` > "Require status checks to pass" and choose the three jobs.
+- To change something (for example the Node version), edit `ci.yml`; the next push uses the new file.
 
 ## How the two apps will talk to each other
 
