@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { OPTION_KEYS, type OptionKey } from "../services/question.service";
+import { getLeaderboard } from "../services/leaderboard.service";
 import { getAttempt, saveAttemptAnswer, startAttempt, submitAttempt } from "../services/test-attempt.service";
 
 const FAILED = { success: false, message: "Something went wrong" };
@@ -34,11 +35,29 @@ export async function startAttemptHandler(req: Request, res: Response): Promise<
 export async function getAttemptHandler(req: Request, res: Response): Promise<void> {
   const id = toId(req.params.id);
   try {
-    const attempt = id === null ? null : await getAttempt(id, studentIdOf(res));
-    if (!attempt) res.status(404).json(NOT_FOUND);
-    else res.json({ success: true, message: "Attempt", data: { attempt } });
+    const outcome = id === null ? null : await getAttempt(id, studentIdOf(res));
+    if (!outcome) res.status(404).json(NOT_FOUND);
+    else if (!outcome.ok) res.status(outcome.status).json({ success: false, message: outcome.message });
+    else res.json({ success: true, message: "Attempt", data: { attempt: outcome.attempt } });
   } catch (error) {
     console.error("Get attempt failed:", error);
+    res.status(500).json(FAILED);
+  }
+}
+
+// GET /api/student/tests/:id/leaderboard  ->  the best students of a test the student has handed in, and the student's own place
+export async function leaderboardHandler(req: Request, res: Response): Promise<void> {
+  const testId = toId(req.params.id);
+  if (testId === null) {
+    res.status(404).json({ success: false, message: "Test not found" });
+    return;
+  }
+  try {
+    const outcome = await getLeaderboard(testId, studentIdOf(res));
+    if (!outcome.ok) res.status(outcome.status).json({ success: false, message: outcome.message });
+    else res.json({ success: true, message: "Leaderboard", data: { leaderboard: outcome.leaderboard } });
+  } catch (error) {
+    console.error("Leaderboard failed:", error);
     res.status(500).json(FAILED);
   }
 }

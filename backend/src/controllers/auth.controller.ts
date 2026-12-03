@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { changeAdminPassword, finishPasswordReset, startPasswordReset } from "../services/admin-password.service";
+import { updateAdminProfile } from "../services/admin-profile.service";
 import {
   clearRefreshCookie,
   createSession,
@@ -65,6 +66,20 @@ export async function adminLogin(req: Request, res: Response): Promise<void> {
 // GET /api/admin/profile (behind requireAdmin)
 export function getAdminProfile(_req: Request, res: Response): void {
   res.json({ success: true, message: "Admin profile", data: { admin: res.locals.admin } });
+}
+
+// PATCH /api/admin/profile   body: { name?, email?, phone?, about?, currentPassword? }   (behind requireAdmin)
+// Saves the signed-in admin's own details. Only the fields that are sent change. Changing the email also needs the current password.
+export async function updateAdminProfileHandler(req: Request, res: Response): Promise<void> {
+  const body: Record<string, unknown> = typeof req.body === "object" && req.body !== null ? (req.body as Record<string, unknown>) : {};
+  try {
+    const outcome = await updateAdminProfile((res.locals.admin as { id: number }).id, body);
+    if (!outcome.ok) res.status(outcome.status).json({ success: false, message: outcome.message });
+    else res.json({ success: true, message: "Your profile was updated.", data: { admin: outcome.admin } });
+  } catch (error) {
+    console.error("Admin profile update failed:", error);
+    res.status(500).json({ success: false, message: "Something went wrong" });
+  }
 }
 
 // What a request body says for one key, when it is text

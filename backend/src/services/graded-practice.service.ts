@@ -2,6 +2,7 @@ import type { RowDataPacket } from "mysql2/promise";
 import { pool } from "../config/db";
 import { OPTION_KEYS, type OptionKey, type QuestionType } from "./question.service";
 import { sameOptions, type RevealedAnswer } from "./student-practice.service";
+import { testAccessSql } from "./student-plan.service";
 
 // "Graded Test MCQs": the questions of the tests the student has handed in, practised again in a custom module.
 // A test question lives in the test only (it has no subject, module or difficulty and is not a QBank question), so it has its
@@ -11,9 +12,12 @@ import { sameOptions, type RevealedAnswer } from "./student-practice.service";
 // The student's own result for every question of every test the student handed in: right, wrong, or no answer.
 // The answer the student gave is kept as sorted letters ("A,C"), the same way the right answer is, so they are compared as text.
 export const GRADED_STATUS = `CASE WHEN a.selected IS NULL OR a.selected = '' THEN 'unanswered' WHEN a.selected = q.correct THEN 'correct' ELSE 'incorrect' END`;
+// Only tests the student may still use: a free test always, a Mini or Subject test while the plan has not ended (or it was unlocked).
 export const GRADED_FROM = `
   FROM test_series_questions q
+  JOIN tests gt ON gt.id = q.test_id
   JOIN test_attempts att ON att.test_id = q.test_id AND att.student_id = ? AND att.submitted_at IS NOT NULL
+       AND ${testAccessSql("att.student_id", "gt.kind", "gt.id")}
   LEFT JOIN test_attempt_answers a ON a.attempt_id = att.id AND a.question_id = q.id`;
 
 export interface GradedCounts {
@@ -30,7 +34,8 @@ export async function countGradedQuestions(studentId: number): Promise<GradedCou
     [studentId],
   );
   const [tests] = await pool.query<(RowDataPacket & { total: number })[]>(
-    "SELECT COUNT(*) AS total FROM test_attempts WHERE student_id = ? AND submitted_at IS NOT NULL",
+    `SELECT COUNT(*) AS total FROM test_attempts att JOIN tests gt ON gt.id = att.test_id
+      WHERE att.student_id = ? AND att.submitted_at IS NOT NULL AND ${testAccessSql("att.student_id", "gt.kind", "gt.id")}`,
     [studentId],
   );
   const counts: GradedCounts = { correct: 0, incorrect: 0, unanswered: 0, tests: Number(tests[0]?.total ?? 0) };

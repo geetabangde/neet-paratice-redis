@@ -7,6 +7,8 @@ import { clearToken, fetchMe, getToken, type Student } from "@/lib/studentAuth";
 interface StudentContextValue {
   student: Student;
   logout: () => void;
+  // The student's details were saved: show the new ones everywhere (the sidebar, the profile page)
+  updateStudent: (student: Student) => void;
 }
 
 const StudentContext = createContext<StudentContextValue | null>(null);
@@ -58,8 +60,12 @@ export function StudentGate({ children }: { children: ReactNode }) {
     router.replace("/login");
   }, [router]);
 
+  const updateStudent = useCallback((student: Student) => {
+    setState((current) => (current.status === "ready" ? { status: "ready", student } : current));
+  }, []);
+
   if (state.status === "ready") {
-    return <StudentContext.Provider value={{ student: state.student, logout }}>{children}</StudentContext.Provider>;
+    return <StudentContext.Provider value={{ student: state.student, logout, updateStudent }}>{children}</StudentContext.Provider>;
   }
 
   return (

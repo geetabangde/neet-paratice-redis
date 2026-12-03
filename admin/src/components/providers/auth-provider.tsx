@@ -8,6 +8,8 @@ import { clearToken, fetchProfile, getToken, logoutAdmin, refreshSession, type A
 interface AuthContextValue {
   admin: AdminUser;
   logout: () => void;
+  // The admin's details were saved: show the new ones everywhere (the top bar, the profile form)
+  updateAdmin: (admin: AdminUser) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -61,8 +63,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
     void logoutAdmin().finally(() => router.replace("/login"));
   }, [router]);
 
+  const updateAdmin = useCallback((admin: AdminUser) => {
+    setState((current) => (current.status === "ready" ? { status: "ready", admin } : current));
+  }, []);
+
   if (state.status === "ready") {
-    return <AuthContext.Provider value={{ admin: state.admin, logout }}>{children}</AuthContext.Provider>;
+    return <AuthContext.Provider value={{ admin: state.admin, logout, updateAdmin }}>{children}</AuthContext.Provider>;
   }
 
   return (

@@ -12,6 +12,10 @@ export interface StudentRow extends RowDataPacket {
   email: string;
   exam: Exam;
   status: StudentStatus;
+  // The optional password: the hash (null until the student sets one; it must never be sent to a client), and when it was last
+  // set or changed, in seconds since 1970. A login token issued before that moment no longer works.
+  passwordHash: string | null;
+  passwordChangedAt: number | null;
 }
 
 // The only student fields that may leave the server
@@ -21,9 +25,12 @@ export interface SafeStudent {
   mobile: string;
   email: string;
   exam: Exam;
+  // True when the student has set a password (the password itself is never sent)
+  hasPassword: boolean;
 }
 
-export type OtpPurpose = "signup" | "login";
+// "password": the OTP that lets a student set a password for the first time, or reset a forgotten one
+export type OtpPurpose = "signup" | "login" | "password";
 
 // What happened when a student typed an OTP
 export type OtpCheck = "ok" | "wrong" | "expired" | "too_many";

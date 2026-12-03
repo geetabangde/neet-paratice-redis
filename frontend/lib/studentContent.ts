@@ -283,6 +283,36 @@ export interface TestAttemptData {
   // Only after the test is submitted
   result?: TestResultData;
   review?: TestReviewItem[];
+  // True when the test is over but the answer review is not given: the test is not free and the student's plan has ended
+  reviewLocked?: boolean;
+}
+
+// One line of a test's leaderboard. Students with equal marks share a rank.
+export interface LeaderboardLine {
+  rank: number;
+  // Other students: first name and one letter ("Rahul S."). The student's own line has the full name.
+  name: string;
+  score: number;
+  totalMarks: number;
+  correct: number;
+  incorrect: number;
+  timeTakenMinutes: number;
+  isYou: boolean;
+}
+
+export interface TestLeaderboard {
+  testTitle: string;
+  // How many students handed in the test
+  finishedBy: number;
+  // The best students
+  entries: LeaderboardLine[];
+  // The student's own line (also when it is in the list above)
+  you: LeaderboardLine;
+}
+
+// Only for a test the student has handed in and may still use (a free test, or a paid one during a plan)
+export function fetchTestLeaderboard(token: string, testId: number): Promise<ApiResult<{ leaderboard: TestLeaderboard }>> {
+  return apiGet<{ leaderboard: TestLeaderboard }>(`/api/student/tests/${testId}/leaderboard`, token);
 }
 
 // Starts the test, or gives back the attempt that already exists (a reload does not restart the clock)
@@ -312,11 +342,18 @@ export interface CurrentPlan {
   expiresAt: string | null;
   // false once the expiry date has passed
   active: boolean;
+  // The test clicked when this plan was activated (if any)
+  sourceTestTitle?: string | null;
 }
 
-// The plan the student has now (plan is null when there is none)
-export function fetchMyPlan(token: string): Promise<ApiResult<{ plan: CurrentPlan | null }>> {
-  return apiGet<{ plan: CurrentPlan | null }>("/api/student/plan", token);
+export interface UnlockedTest {
+  id: number;
+  title: string;
+}
+
+// The plan the student has now (plan is null when there is none) and any single tests unlocked
+export function fetchMyPlan(token: string): Promise<ApiResult<{ plan: CurrentPlan | null; unlockedTests?: UnlockedTest[] }>> {
+  return apiGet<{ plan: CurrentPlan | null; unlockedTests?: UnlockedTest[] }>("/api/student/plan", token);
 }
 
 // How paying works on this server: demo (no money, the plan starts at once), payu (the PayU page) or off
@@ -331,8 +368,8 @@ export interface PaymentForm {
 // Buys a plan for some months. In demo mode the server takes no money and activates it at once (plan). With PayU the answer is
 // the form that sends the student to PayU (payment), and the plan starts when PayU confirms.
 // Only the name of the plan is sent: the server uses the price and the months saved with the plan
-export function purchasePlan(token: string, plan: string): Promise<ApiResult<{ plan?: CurrentPlan; payment?: PaymentForm }>> {
-  return apiPost<{ plan?: CurrentPlan; payment?: PaymentForm }>("/api/student/plan/purchase", { plan }, token);
+export function purchasePlan(token: string, plan: string, testId?: number): Promise<ApiResult<{ plan?: CurrentPlan; payment?: PaymentForm }>> {
+  return apiPost<{ plan?: CurrentPlan; payment?: PaymentForm }>("/api/student/plan/purchase", testId ? { plan, testId } : { plan }, token);
 }
 
 // What became of one payment (the page the student lands on after PayU asks this)

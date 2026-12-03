@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, ClipboardList, ListChecks, Pencil, Plus, Rocket, Trash2 } from "lucide-react";
+import { ClipboardList, ListChecks, Pencil, Plus, Rocket, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { deleteTest, updateTest } from "@/lib/tests-api";
@@ -191,9 +191,6 @@ export function TestsView() {
             ];
             if (test.status === "draft") {
               actions.unshift({ label: `Publish ${test.title}`, icon: Rocket, onClick: () => void changeStatus(test, "published") });
-            }
-            if (test.status === "published") {
-              actions.unshift({ label: `Mark ${test.title} as completed`, icon: CheckCircle2, onClick: () => void changeStatus(test, "completed") });
             }
             actions.push({ label: `Delete ${test.title}`, icon: Trash2, onClick: () => setDeleting(test), danger: true });
             return <RowActions actions={actions} />;

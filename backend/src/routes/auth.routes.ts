@@ -1,7 +1,16 @@
 import { Router } from "express";
 import { adminForgotPassword, adminLogin, adminLogout, adminRefresh, adminResetPassword } from "../controllers/auth.controller";
-import { loginRequestOtp, loginVerify, signupRequestOtp, signupVerify } from "../controllers/student-auth.controller";
-import { adminForgotLimiter, adminLoginLimiter, adminRefreshLimiter, adminResetLimiter, otpRequestLimiter, otpVerifyLimiter } from "../middleware/rate-limit.middleware";
+import { loginRequestOtp, loginVerify, passwordLogin, passwordRequestOtp, passwordReset, signupRequestOtp, signupVerify } from "../controllers/student-auth.controller";
+import {
+  adminForgotLimiter,
+  adminLoginLimiter,
+  adminRefreshLimiter,
+  adminResetLimiter,
+  otpRequestLimiter,
+  otpVerifyLimiter,
+  studentPasswordLoginLimiter,
+  studentPasswordLoginMobileLimiter,
+} from "../middleware/rate-limit.middleware";
 
 export const authRouter = Router();
 
@@ -19,3 +28,8 @@ authRouter.post("/student/signup/request-otp", otpRequestLimiter, signupRequestO
 authRouter.post("/student/signup/verify", otpVerifyLimiter, signupVerify);
 authRouter.post("/student/login/request-otp", otpRequestLimiter, loginRequestOtp);
 authRouter.post("/student/login/verify", otpVerifyLimiter, loginVerify);
+// A student who has set a password can log in with it instead of an OTP (wrong tries are counted per address and per number)
+authRouter.post("/student/login/password", studentPasswordLoginLimiter, studentPasswordLoginMobileLimiter, passwordLogin);
+// Set a password for the first time, or reset a forgotten one: an OTP goes to the mobile number, then the new password is sent with it
+authRouter.post("/student/password/request-otp", otpRequestLimiter, passwordRequestOtp);
+authRouter.post("/student/password/reset", otpVerifyLimiter, passwordReset);

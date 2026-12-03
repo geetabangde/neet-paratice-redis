@@ -1,4 +1,5 @@
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import jwt from "jsonwebtoken";
 import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { pool } from "../config/db";
 import type { Exam, OtpCheck, OtpPurpose, SafeStudent, StudentRow } from "../types/student.types";
@@ -24,8 +25,11 @@ export const CREATE_STUDENT_TABLES = [
     email           VARCHAR(190) NOT NULL,
     exam            ENUM('NEET PG','FMGE') NOT NULL DEFAULT 'NEET PG',
     status          ENUM('active','inactive') NOT NULL DEFAULT 'active',
+    password_hash   VARCHAR(255) NULL,
+    password_changed_at BIGINT UNSIGNED NULL,
     plan_id         INT UNSIGNED NULL,
     plan_expires_at DATETIME NULL,
+    plan_source_test_id INT UNSIGNED NULL,
     last_login_at   DATETIME NULL,
     created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -39,7 +43,7 @@ export const CREATE_STUDENT_TABLES = [
   `CREATE TABLE IF NOT EXISTS student_otps (
     id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
     mobile     CHAR(10) NOT NULL,
-    purpose    ENUM('signup','login') NOT NULL,
+    purpose    ENUM('signup','login','password') NOT NULL,
     code_hash  CHAR(64) NOT NULL,
     attempts   TINYINT UNSIGNED NOT NULL DEFAULT 0,
     expires_at DATETIME NOT NULL,
@@ -49,6 +53,33 @@ export const CREATE_STUDENT_TABLES = [
     KEY idx_student_otps_lookup (mobile, purpose, id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 ];
+
+// An older database has students without the password columns, and OTPs that cannot be for a password: this adds what is missing.
+// Safe to run again.
+export async function migrateStudentPassword(): Promise<number> {
+  let changed = 0;
+  const wanted: [string, string][] = [
+    ["password_hash", "VARCHAR(255) NULL AFTER status"],
+    ["password_changed_at", "BIGINT UNSIGNED NULL AFTER password_hash"],
+  ];
+  for (const [column, definition] of wanted) {
+    const [rows] = await pool.query<RowDataPacket[]>(
+      "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'students' AND COLUMN_NAME = ?",
+      [column],
+    );
+    if (rows.length > 0) continue;
+    await pool.query(`ALTER TABLE students ADD COLUMN ${column} ${definition}`);
+    changed += 1;
+  }
+  const [purpose] = await pool.query<(RowDataPacket & { type: string })[]>(
+    "SELECT COLUMN_TYPE AS type FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'student_otps' AND COLUMN_NAME = 'purpose'",
+  );
+  if (purpose.length > 0 && !purpose[0].type.includes("'password'")) {
+    await pool.query("ALTER TABLE student_otps MODIFY purpose ENUM('signup','login','password') NOT NULL");
+    changed += 1;
+  }
+  return changed;
+}
 
 // 1062 = a UNIQUE key (mobile or email) would be duplicated
 export function isDuplicateStudent(error: unknown): boolean {
@@ -62,24 +93,38 @@ export function normalizeMobile(value: string): string | null {
 }
 
 export function toSafeStudent(student: StudentRow): SafeStudent {
-  return { id: student.id, name: student.name, mobile: student.mobile, email: student.email, exam: student.exam };
+  return {
+    id: student.id,
+    name: student.name,
+    mobile: student.mobile,
+    email: student.email,
+    exam: student.exam,
+    hasPassword: student.passwordHash !== null,
+  };
 }
 
-const STUDENT_COLUMNS = "id, name, mobile, email, exam, status";
+const STUDENT_COLUMNS = "id, name, mobile, email, exam, status, password_hash AS passwordHash, password_changed_at AS passwordChangedAt";
+
+// MySQL hands a BIGINT column back as a number or a string depending on its size: make it a number (or null)
+function withNumbers(row: StudentRow | undefined): StudentRow | null {
+  if (!row) return null;
+  row.passwordChangedAt = row.passwordChangedAt === null ? null : Number(row.passwordChangedAt);
+  return row;
+}
 
 export async function findStudentById(id: number): Promise<StudentRow | null> {
   const [rows] = await pool.query<StudentRow[]>(`SELECT ${STUDENT_COLUMNS} FROM students WHERE id = ? LIMIT 1`, [id]);
-  return rows[0] ?? null;
+  return withNumbers(rows[0]);
 }
 
 export async function findStudentByMobile(mobile: string): Promise<StudentRow | null> {
   const [rows] = await pool.query<StudentRow[]>(`SELECT ${STUDENT_COLUMNS} FROM students WHERE mobile = ? LIMIT 1`, [mobile]);
-  return rows[0] ?? null;
+  return withNumbers(rows[0]);
 }
 
 export async function findStudentByEmail(email: string): Promise<StudentRow | null> {
   const [rows] = await pool.query<StudentRow[]>(`SELECT ${STUDENT_COLUMNS} FROM students WHERE email = ? LIMIT 1`, [email]);
-  return rows[0] ?? null;
+  return withNumbers(rows[0]);
 }
 
 export async function createStudent(input: { name: string; mobile: string; email: string; exam: Exam }): Promise<StudentRow> {
@@ -104,6 +149,20 @@ export function signStudentToken(student: StudentRow): string {
 
 export function verifyStudentToken(token: string): number | null {
   return verifyToken(token, "student");
+}
+
+// Like verifyStudentToken, and also gives when the token was issued (seconds since 1970)
+export function verifyStudentAccessToken(token: string): { id: number; issuedAt: number } | null {
+  const id = verifyStudentToken(token);
+  if (id === null) return null;
+  const decoded = jwt.decode(token);
+  const iat = typeof decoded === "object" && decoded !== null ? (decoded as { iat?: unknown }).iat : undefined;
+  return typeof iat === "number" ? { id, issuedAt: iat } : null;
+}
+
+// True when the token was issued before the password was set or changed: that signs the student out everywhere else
+export function isStudentTokenFromBeforePasswordChange(issuedAt: number, student: StudentRow): boolean {
+  return student.passwordChangedAt !== null && issuedAt < student.passwordChangedAt;
 }
 
 // ---- OTP -----------------------------------------------------------------------------------

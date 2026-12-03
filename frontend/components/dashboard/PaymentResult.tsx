@@ -157,6 +157,11 @@ export default function PaymentResult({ txn, error }: { txn?: string; error?: st
               <strong>{payment.title}</strong> is active
               {payment.plan?.expiresAt ? ` until ${niceDate(payment.plan.expiresAt)}` : ""}.
             </p>
+            {payment.plan?.sourceTestTitle ? (
+              <p className="mt-2 rounded-lg bg-green-50 px-3 py-2 text-xs text-green-800">
+                Activated from test: <strong>{payment.plan.sourceTestTitle}</strong>
+              </p>
+            ) : null}
             <p className="mt-1 text-xs text-slate-600">The whole QBank and every test (Grand, Mini and Subject tests) are now unlocked.</p>
           </>
         ) : (

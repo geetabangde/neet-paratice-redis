@@ -2,7 +2,7 @@
 
 import { ArrowDown, ArrowLeft, ArrowUp, ClipboardList, Download, Lock, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { PageHeader } from "@/components/common/page-header";
 import { TestStatusBadge } from "@/components/common/status-badges";
 import { useAdminStore } from "@/components/providers/admin-store-provider";
@@ -17,6 +17,8 @@ import { ImageUpload, type ChosenImage } from "@/components/questions/image-uplo
 import { TestParts } from "./test-parts";
 import { RichText } from "@/components/ui/rich-text";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
+import { OptionImagePicker } from "@/components/ui/option-image-picker";
+import { useScrollIntoView } from "@/hooks/use-scroll-into-view";
 import { cn } from "@/lib/cn";
 import { plural } from "@/lib/format";
 import { imageUrl, uploadQuestionImage } from "@/lib/images-api";
@@ -433,6 +435,9 @@ function QuestionForm({
   );
   const [imageError, setImageError] = useState<string>();
   const [uploading, setUploading] = useState(false);
+  // The form opens above the list of questions: when the admin is down the list (Edit on a later question) it must come into view
+  const formTop = useRef<HTMLFormElement>(null);
+  useScrollIntoView(formTop);
 
   function setType(type: QuestionType) {
     setValues((prev) => ({ ...prev, type, correct: type === "single" ? prev.correct.slice(0, 1) : prev.correct }));
@@ -488,7 +493,7 @@ function QuestionForm({
   }
 
   return (
-    <form onSubmit={(event) => void submit(event, false)} noValidate className="mb-5">
+    <form ref={formTop} onSubmit={(event) => void submit(event, false)} noValidate className="mb-5 scroll-mt-24">
       <Card>
         <CardContent className="space-y-5 sm:p-6">
           <h2 className="text-base font-semibold text-slate-900">{initial ? `Edit question ${initial.position}` : "New question"}</h2>
@@ -530,11 +535,13 @@ function QuestionForm({
             <legend className="text-sm font-medium text-slate-700">
               Options and the right answer <span className="text-red-600">*</span>
             </legend>
-            <p className="mt-0.5 text-xs text-slate-500">{values.type === "single" ? "Tick the one right option." : "Tick every right option (at least two)."}</p>
+            <p className="mt-0.5 text-xs text-slate-500">
+              {values.type === "single" ? "Tick the one right option." : "Tick every right option (at least two)."} Use the image icon in any option (or paste/drop) to add a picture.
+            </p>
             <div className="mt-3 space-y-3">
               {OPTION_KEYS.map((key) => (
-                <div key={key} className="flex items-center gap-3">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-slate-700">{key}</span>
+                <div key={key} className="flex items-start gap-3">
+                  <span className="mt-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-slate-700">{key}</span>
                   <div className="min-w-0 flex-1">
                     <RichTextEditor
                       compact
@@ -547,8 +554,16 @@ function QuestionForm({
                         setErrors((prev) => ({ ...prev, options: undefined }));
                       }}
                     />
+                    <OptionImagePicker
+                      optionKey={key}
+                      value={values.options[key]}
+                      onChange={(html) => {
+                        setValues((prev) => ({ ...prev, options: { ...prev.options, [key]: html } }));
+                        setErrors((prev) => ({ ...prev, options: undefined }));
+                      }}
+                    />
                   </div>
-                  <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-sm text-slate-700">
+                  <label className="mt-8 flex shrink-0 cursor-pointer items-center gap-1.5 text-sm text-slate-700">
                     <input
                       type={values.type === "single" ? "radio" : "checkbox"}
                       name="right-option"
@@ -612,6 +627,9 @@ function ImportPanel({ sections, onClose, busy, onImport }: { sections: TestSect
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  // The panel opens below the parts of the test: bring it into view, or the button looks as if it did nothing
+  const panel = useRef<HTMLDivElement>(null);
+  useScrollIntoView(panel);
 
   // Opens the file (a zip is unpacked), reads the questions, and checks that every picture a question names is there
   async function analyse(file: File, extras: File[]) {
@@ -678,130 +696,132 @@ function ImportPanel({ sections, onClose, busy, onImport }: { sections: TestSect
   const working = reading || progress !== null || busy;
 
   return (
-    <Card className="mb-5">
-      <CardContent className="space-y-4 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="max-w-2xl">
-            <h2 className="text-base font-semibold text-slate-900">Import questions from a file</h2>
-            <p className="mt-0.5 text-sm text-slate-500">
-              A .csv or Excel (.xlsx) file with one question in each row. The columns are: question, option_a, option_b, option_c, option_d, correct (like A or A,C),
-              explanation, reference, type (optional) and <strong>image</strong> (optional: the file name of the question&apos;s picture, like xray.png). Up to 500
-              questions per file. They are added after the questions the test already has.
-            </p>
-            <p className="mt-2 text-sm text-slate-500">
-              <strong>Pictures:</strong> put the spreadsheet and the pictures in one <strong>.zip</strong> file and choose the zip. Or choose the spreadsheet, and the
-              pictures under &quot;Pictures&quot; below. Each picture is a PNG, JPG, WebP or GIF of up to 2 MB.
-            </p>
+    <div ref={panel} className="scroll-mt-24">
+      <Card className="mb-5">
+        <CardContent className="space-y-4 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="max-w-2xl">
+              <h2 className="text-base font-semibold text-slate-900">Import questions from a file</h2>
+              <p className="mt-0.5 text-sm text-slate-500">
+                A .csv or Excel (.xlsx) file with one question in each row. The columns are: question, option_a, option_b, option_c, option_d, correct (like A or A,C),
+                explanation, reference, type (optional) and <strong>image</strong> (optional: the file name of the question&apos;s picture, like xray.png). Up to 500
+                questions per file. They are added after the questions the test already has.
+              </p>
+              <p className="mt-2 text-sm text-slate-500">
+                <strong>Pictures:</strong> put the spreadsheet and the pictures in one <strong>.zip</strong> file and choose the zip. Or choose the spreadsheet, and the
+                pictures under &quot;Pictures&quot; below. Each picture is a PNG, JPG, WebP or GIF of up to 2 MB.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" leftIcon={<Download className="h-4 w-4" />} onClick={() => void downloadTestQuestionSample()}>
+                Download sample (zip with pictures)
+              </Button>
+              <Button variant="outline" size="sm" leftIcon={<Download className="h-4 w-4" />} onClick={downloadTestQuestionTemplate}>
+                Download template (CSV)
+              </Button>
+            </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" leftIcon={<Download className="h-4 w-4" />} onClick={() => void downloadTestQuestionSample()}>
-              Download sample (zip with pictures)
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="import-file" className="mb-1.5 block text-sm font-medium text-slate-700">
+                File (.zip, .csv or .xlsx)
+              </label>
+              <input
+                id="import-file"
+                type="file"
+                accept=".zip,.csv,.xlsx"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!file) return;
+                  setMainFile(file);
+                  void analyse(file, extraPictures);
+                }}
+                className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-4 file:py-2 file:text-sm file:font-medium file:text-indigo-700 hover:file:bg-indigo-100"
+              />
+            </div>
+            <div>
+              <label htmlFor="import-pictures" className="mb-1.5 block text-sm font-medium text-slate-700">
+                Pictures (optional, when you did not use a zip)
+              </label>
+              <input
+                id="import-pictures"
+                type="file"
+                multiple
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                onChange={(e) => {
+                  const files = Array.from(e.target.files ?? []);
+                  e.target.value = "";
+                  setExtraPictures(files);
+                  if (mainFile) void analyse(mainFile, files);
+                }}
+                className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-4 file:py-2 file:text-sm file:font-medium file:text-indigo-700 hover:file:bg-indigo-100"
+              />
+              {extraPictures.length > 0 ? <p className="mt-1 text-xs text-slate-500">{plural(extraPictures.length, "picture")} chosen</p> : null}
+            </div>
+          </div>
+
+          {sections.length > 0 ? (
+            <SelectField label="Add the questions to" value={partId || sections[0].id} onChange={(e) => setPartId(e.target.value)} wrapperClassName="sm:max-w-xs">
+              {sections.map((section) => (
+                <option key={section.id} value={section.id}>
+                  {section.name}
+                </option>
+              ))}
+            </SelectField>
+          ) : null}
+
+          {reading ? (
+            <p role="status" className="text-sm text-slate-500">
+              Reading {mainFile?.name}…
+            </p>
+          ) : null}
+          {analysis && !analysis.ok ? (
+            <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+              {analysis.message}
+            </p>
+          ) : null}
+          {analysis && analysis.ok ? (
+            <div role="status" className="space-y-3 text-sm">
+              <p className="text-slate-700">
+                <strong>{mainFile?.name}</strong>: {plural(ready.length, "question")} ready to add
+                {withPicture > 0 ? ` (${plural(withPicture, "question")} with a picture)` : ""}
+                {problems.length > 0 ? `, ${plural(problems.length, "row")} with a problem (these are left out)` : ""}.
+              </p>
+              {problems.length > 0 ? (
+                <ul className="max-h-40 list-disc space-y-1 overflow-y-auto rounded-lg bg-amber-50 py-3 pl-8 pr-4 text-amber-900">
+                  {problems.slice(0, 50).map((problem) => (
+                    <li key={`${problem.row}-${problem.message}`}>
+                      Row {problem.row}: {problem.message}
+                    </li>
+                  ))}
+                  {problems.length > 50 ? <li>…and {problems.length - 50} more.</li> : null}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+          {progress ? (
+            <p role="status" className="text-sm text-slate-600">
+              {progress}
+            </p>
+          ) : null}
+          {uploadError ? (
+            <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+              {uploadError}
+            </p>
+          ) : null}
+
+          <div className="flex flex-wrap justify-end gap-3">
+            <Button variant="outline" onClick={onClose} disabled={working}>
+              Close
             </Button>
-            <Button variant="outline" size="sm" leftIcon={<Download className="h-4 w-4" />} onClick={downloadTestQuestionTemplate}>
-              Download template (CSV)
+            <Button disabled={ready.length === 0 || reading} loading={busy || progress !== null} onClick={() => void add()}>
+              {ready.length > 0 ? `Add ${plural(ready.length, "question")}` : "Add questions"}
             </Button>
           </div>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="import-file" className="mb-1.5 block text-sm font-medium text-slate-700">
-              File (.zip, .csv or .xlsx)
-            </label>
-            <input
-              id="import-file"
-              type="file"
-              accept=".zip,.csv,.xlsx"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = "";
-                if (!file) return;
-                setMainFile(file);
-                void analyse(file, extraPictures);
-              }}
-              className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-4 file:py-2 file:text-sm file:font-medium file:text-indigo-700 hover:file:bg-indigo-100"
-            />
-          </div>
-          <div>
-            <label htmlFor="import-pictures" className="mb-1.5 block text-sm font-medium text-slate-700">
-              Pictures (optional, when you did not use a zip)
-            </label>
-            <input
-              id="import-pictures"
-              type="file"
-              multiple
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              onChange={(e) => {
-                const files = Array.from(e.target.files ?? []);
-                e.target.value = "";
-                setExtraPictures(files);
-                if (mainFile) void analyse(mainFile, files);
-              }}
-              className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-4 file:py-2 file:text-sm file:font-medium file:text-indigo-700 hover:file:bg-indigo-100"
-            />
-            {extraPictures.length > 0 ? <p className="mt-1 text-xs text-slate-500">{plural(extraPictures.length, "picture")} chosen</p> : null}
-          </div>
-        </div>
-
-        {sections.length > 0 ? (
-          <SelectField label="Add the questions to" value={partId || sections[0].id} onChange={(e) => setPartId(e.target.value)} wrapperClassName="sm:max-w-xs">
-            {sections.map((section) => (
-              <option key={section.id} value={section.id}>
-                {section.name}
-              </option>
-            ))}
-          </SelectField>
-        ) : null}
-
-        {reading ? (
-          <p role="status" className="text-sm text-slate-500">
-            Reading {mainFile?.name}…
-          </p>
-        ) : null}
-        {analysis && !analysis.ok ? (
-          <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
-            {analysis.message}
-          </p>
-        ) : null}
-        {analysis && analysis.ok ? (
-          <div role="status" className="space-y-3 text-sm">
-            <p className="text-slate-700">
-              <strong>{mainFile?.name}</strong>: {plural(ready.length, "question")} ready to add
-              {withPicture > 0 ? ` (${plural(withPicture, "question")} with a picture)` : ""}
-              {problems.length > 0 ? `, ${plural(problems.length, "row")} with a problem (these are left out)` : ""}.
-            </p>
-            {problems.length > 0 ? (
-              <ul className="max-h-40 list-disc space-y-1 overflow-y-auto rounded-lg bg-amber-50 py-3 pl-8 pr-4 text-amber-900">
-                {problems.slice(0, 50).map((problem) => (
-                  <li key={`${problem.row}-${problem.message}`}>
-                    Row {problem.row}: {problem.message}
-                  </li>
-                ))}
-                {problems.length > 50 ? <li>…and {problems.length - 50} more.</li> : null}
-              </ul>
-            ) : null}
-          </div>
-        ) : null}
-        {progress ? (
-          <p role="status" className="text-sm text-slate-600">
-            {progress}
-          </p>
-        ) : null}
-        {uploadError ? (
-          <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
-            {uploadError}
-          </p>
-        ) : null}
-
-        <div className="flex flex-wrap justify-end gap-3">
-          <Button variant="outline" onClick={onClose} disabled={working}>
-            Close
-          </Button>
-          <Button disabled={ready.length === 0 || reading} loading={busy || progress !== null} onClick={() => void add()}>
-            {ready.length > 0 ? `Add ${plural(ready.length, "question")}` : "Add questions"}
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
+        </CardContent>
+      </Card>
+    </div>
   );
 }

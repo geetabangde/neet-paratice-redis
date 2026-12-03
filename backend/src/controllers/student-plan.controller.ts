@@ -1,13 +1,15 @@
 import type { Request, Response } from "express";
 import { getPaymentForStudent, startPlanPayment, startTestPayment } from "../services/payu.service";
-import { activatePlan, getStudentPlan, listPlanOffers, paymentMode, unlockTest } from "../services/student-plan.service";
+import { activatePlan, getStudentPlan, listPlanOffers, listUnlockedTests, paymentMode, unlockTest } from "../services/student-plan.service";
 
 const studentIdOf = (res: Response) => (res.locals.student as { id: number }).id;
 
-// GET /api/student/plan  ->  the plan the student has now (plan is null when there is none)
+// GET /api/student/plan  ->  the plan the student has now (plan is null when there is none) and any single tests unlocked
 export async function getMyPlanHandler(_req: Request, res: Response): Promise<void> {
   try {
-    res.json({ success: true, message: "Plan", data: { plan: await getStudentPlan(studentIdOf(res)) } });
+    const studentId = studentIdOf(res);
+    const [plan, unlockedTests] = await Promise.all([getStudentPlan(studentId), listUnlockedTests(studentId)]);
+    res.json({ success: true, message: "Plan", data: { plan, unlockedTests } });
   } catch (error) {
     console.error("Get plan failed:", error);
     res.status(500).json({ success: false, message: "Something went wrong" });
@@ -24,7 +26,7 @@ export async function purchasePlanHandler(req: Request, res: Response): Promise<
     res.status(501).json({ success: false, message: "Online payment is not set up yet." });
     return;
   }
-  const body = (typeof req.body === "object" && req.body !== null ? req.body : {}) as { plan?: unknown };
+  const body = (typeof req.body === "object" && req.body !== null ? req.body : {}) as { plan?: unknown; testId?: unknown };
   const plan = typeof body.plan === "string" ? body.plan.trim() : "";
   if (!plan) {
     res.status(400).json({ success: false, message: "Send the name of the plan." });
@@ -32,12 +34,12 @@ export async function purchasePlanHandler(req: Request, res: Response): Promise<
   }
   try {
     if (mode === "payu") {
-      const started = await startPlanPayment(studentIdOf(res), plan);
+      const started = await startPlanPayment(studentIdOf(res), plan, body.testId);
       if (!started.ok) res.status(started.status).json({ success: false, message: started.message });
       else res.json({ success: true, message: "Go to the payment page", data: { payment: started.payment } });
       return;
     }
-    const outcome = await activatePlan(studentIdOf(res), plan);
+    const outcome = await activatePlan(studentIdOf(res), plan, body.testId);
     if (!outcome.ok) res.status(outcome.status).json({ success: false, message: outcome.message });
     else res.json({ success: true, message: "Plan activated", data: { plan: outcome.plan } });
   } catch (error) {

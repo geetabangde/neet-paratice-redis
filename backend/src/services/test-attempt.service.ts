@@ -4,7 +4,7 @@ import type { OptionKey, QuestionType } from "./question.service";
 import { sameOptions } from "./student-practice.service";
 import { listSections, type TestSection } from "./test-section.service";
 import { negativeFor, type NegativeRatio } from "./test.service";
-import { hasPaidPlan, isTestUnlocked, needsPaidPlan, PAID_PLAN_MESSAGE } from "./student-plan.service";
+import { canUseTest, hasPaidPlan, isTestUnlocked, needsPaidPlan, PAID_PLAN_MESSAGE, REVIEW_LOCKED_MESSAGE } from "./student-plan.service";
 
 // A student takes a test once. The attempt starts when the student presses "Yes" on the start pop-up and the clock
 // runs on the SERVER: the deadline is started_at + the duration of the test, so closing the page or changing the
@@ -109,6 +109,8 @@ export interface Attempt {
   answers: Record<number, SavedAnswer>;
   result?: AttemptResult;
   review?: ReviewItem[];
+  // True when the attempt is over but the answer review is not given: the test is not free and the student's plan has ended
+  reviewLocked?: boolean;
 }
 
 interface AttemptRow extends RowDataPacket {
@@ -116,6 +118,8 @@ interface AttemptRow extends RowDataPacket {
   testId: number;
   studentId: number;
   title: string;
+  // Grand (free), Mini or Subject
+  kind: string;
   durationMinutes: number;
   marksPerQuestion: string;
   negativeRatio: NegativeRatio;
@@ -130,7 +134,7 @@ interface AttemptRow extends RowDataPacket {
   totalMarks: string;
 }
 
-const ATTEMPT_SELECT = `SELECT a.id, a.test_id AS testId, a.student_id AS studentId, t.title, t.duration_minutes AS durationMinutes,
+const ATTEMPT_SELECT = `SELECT a.id, a.test_id AS testId, a.student_id AS studentId, t.title, t.kind, t.duration_minutes AS durationMinutes,
     t.marks_per_question AS marksPerQuestion, t.negative_ratio AS negativeRatio, (a.submitted_at IS NOT NULL) AS submitted,
     CAST(t.duration_minutes AS SIGNED) * 60 - TIMESTAMPDIFF(SECOND, a.started_at, NOW()) AS secondsLeft,
     TIMESTAMPDIFF(SECOND, a.started_at, NOW()) AS elapsed,
@@ -264,11 +268,16 @@ async function buildAttempt(initial: AttemptRow): Promise<Attempt> {
       position: Number(ahead[0].n) + 1,
       finishedBy: Number(done[0].n),
     };
-    attempt.review = questions.map((q) => {
-      const selected = answers[q.id]?.selected ?? [];
-      const correct = letters(q.correct);
-      return { questionId: q.id, selected, correct, isCorrect: selected.length > 0 && sameOptions(selected, correct), explanation: q.explanation, reference: q.reference };
-    });
+    // The answer review (the right options and the explanations) is only for a student who may still use this test
+    if (await canUseTest(row.studentId, row.testId, row.kind)) {
+      attempt.review = questions.map((q) => {
+        const selected = answers[q.id]?.selected ?? [];
+        const correct = letters(q.correct);
+        return { questionId: q.id, selected, correct, isCorrect: selected.length > 0 && sameOptions(selected, correct), explanation: q.explanation, reference: q.reference };
+      });
+    } else {
+      attempt.reviewLocked = true;
+    }
   }
   return attempt;
 }
@@ -278,7 +287,11 @@ export type StartOutcome = { ok: true; attempt: Attempt } | { ok: false; status:
 // Starts the test for this student, or gives back the attempt that is already there (so a reload does not restart it)
 export async function startAttempt(testId: number, studentId: number): Promise<StartOutcome> {
   const existing = await findAttemptRow("a.test_id = ? AND a.student_id = ?", [testId, studentId]);
-  if (existing) return { ok: true, attempt: await buildAttempt(existing) };
+  if (existing) {
+    // A test that is over and not free cannot be opened again once the plan has ended (a test still running stays open)
+    if (existing.submitted === 1 && !(await canUseTest(studentId, testId, existing.kind))) return { ok: false, status: 402, message: REVIEW_LOCKED_MESSAGE };
+    return { ok: true, attempt: await buildAttempt(existing) };
+  }
 
   const [tests] = await pool.query<(RowDataPacket & { status: string; kind: string; started: number })[]>(
     "SELECT status, kind, (start_at <= NOW()) AS started FROM tests WHERE id = ? LIMIT 1",
@@ -305,9 +318,13 @@ export async function startAttempt(testId: number, studentId: number): Promise<S
   return { ok: true, attempt: await buildAttempt(created) };
 }
 
-export async function getAttempt(attemptId: number, studentId: number): Promise<Attempt | null> {
+export type GetOutcome = { ok: true; attempt: Attempt } | { ok: false; status: number; message: string };
+
+export async function getAttempt(attemptId: number, studentId: number): Promise<GetOutcome> {
   const row = await findAttemptRow("a.id = ? AND a.student_id = ?", [attemptId, studentId]);
-  return row ? buildAttempt(row) : null;
+  if (!row) return { ok: false, status: 404, message: "Attempt not found" };
+  if (row.submitted === 1 && !(await canUseTest(studentId, row.testId, row.kind))) return { ok: false, status: 402, message: REVIEW_LOCKED_MESSAGE };
+  return { ok: true, attempt: await buildAttempt(row) };
 }
 
 export type SaveOutcome = { ok: true } | { ok: false; status: number; message: string };

@@ -13,6 +13,9 @@ export interface AdminRow extends RowDataPacket {
   status: AdminStatus;
   // When the password was last changed or reset, in seconds since 1970 (null: never). A token issued before that moment no longer works.
   passwordChangedAt: number | null;
+  // The admin's own profile details (Admin settings > Admin profile). Empty text until the admin fills them in.
+  phone: string;
+  about: string;
 }
 
 // The only admin fields that may leave the server
@@ -21,6 +24,8 @@ export interface SafeAdmin {
   name: string;
   email: string;
   role: string;
+  phone: string;
+  about: string;
 }
 
 // Who a token belongs to. Admin and student tokens look alike, so every token says which kind it is,

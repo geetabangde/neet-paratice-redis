@@ -203,7 +203,8 @@ export function RichTextEditor({ label, value, onChange, compact = false, placeh
       },
     },
     onUpdate: ({ editor: current }) => {
-      const html = current.isEmpty ? "" : fromEditorHtml(current.getHTML());
+      const rawHtml = current.getHTML();
+      const html = current.isEmpty && !/<img[\s>]/i.test(rawHtml) ? "" : fromEditorHtml(rawHtml);
       lastEmitted.current = html;
       onChange(html);
     },

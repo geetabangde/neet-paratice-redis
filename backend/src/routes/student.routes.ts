@@ -1,21 +1,24 @@
 import { Router } from "express";
-import { getStudentProfile } from "../controllers/student-auth.controller";
+import { changeStudentPasswordHandler, getStudentProfile, updateStudentProfileHandler } from "../controllers/student-auth.controller";
 import { addBookmarkHandler, bookmarkedQuestionsHandler, listBookmarksHandler, removeBookmarkHandler } from "../controllers/bookmark.controller";
 import { createCustomModuleHandler, customModuleCountsHandler, customModuleOptionsHandler, getCustomModuleHandler } from "../controllers/custom-module.controller";
 import { getSubjectHandler, listSubjectsHandler } from "../controllers/student-content.controller";
 import { answerQuestionHandler, getTopicQuestionsHandler, revealAnswersHandler } from "../controllers/student-practice.controller";
 import { answerTestQuestionHandler, revealTestQuestionsHandler } from "../controllers/graded-practice.controller";
-import { getAttemptHandler, saveAnswerHandler, startAttemptHandler, submitAttemptHandler } from "../controllers/test-attempt.controller";
+import { getAttemptHandler, leaderboardHandler, saveAnswerHandler, startAttemptHandler, submitAttemptHandler } from "../controllers/test-attempt.controller";
 import { getMyPlanHandler, getPaymentHandler, listPlanOffersHandler, purchasePlanHandler, unlockTestHandler } from "../controllers/student-plan.controller";
 import { listStudentTestsHandler } from "../controllers/student-test.controller";
 import { requireStudent } from "../middleware/auth.middleware";
-import { paymentStartLimiter } from "../middleware/rate-limit.middleware";
+import { paymentStartLimiter, studentChangePasswordLimiter } from "../middleware/rate-limit.middleware";
 
 // Mounted at /api/student. Every route here needs a student token (an admin token is refused).
 export const studentRouter = Router();
 
 studentRouter.use(requireStudent);
 studentRouter.get("/me", getStudentProfile);
+// The student changes their own name or email, and their password (the current one is asked again; the answer carries a fresh token)
+studentRouter.patch("/me", updateStudentProfileHandler);
+studentRouter.post("/change-password", studentChangePasswordLimiter, changeStudentPasswordHandler);
 studentRouter.get("/subjects", listSubjectsHandler);
 studentRouter.get("/subjects/:slug", getSubjectHandler);
 // Practice: the questions of a topic, and answering one
@@ -33,6 +36,8 @@ studentRouter.get("/custom-modules/:id", getCustomModuleHandler);
 // Test Series
 studentRouter.get("/tests", listStudentTestsHandler);
 studentRouter.post("/tests/:id/attempt", startAttemptHandler);
+// The best students of a test the student has handed in (only while the student may still use that test)
+studentRouter.get("/tests/:id/leaderboard", leaderboardHandler);
 studentRouter.post("/tests/:id/unlock", paymentStartLimiter, unlockTestHandler);
 studentRouter.get("/attempts/:id", getAttemptHandler);
 studentRouter.put("/attempts/:id/answers/:questionId", saveAnswerHandler);

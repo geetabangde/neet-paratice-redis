@@ -1,6 +1,6 @@
 // Student signup, login and the saved login (token) in this browser.
 
-import { apiGet, apiPost, type ApiResult } from "@/lib/api";
+import { apiGet, apiPatch, apiPost, type ApiResult } from "@/lib/api";
 
 export interface Student {
   id: number;
@@ -8,6 +8,8 @@ export interface Student {
   mobile: string;
   email: string;
   exam: string;
+  // True when the student has set a password (an OTP always works too)
+  hasPassword: boolean;
 }
 
 export interface SignupDetails {
@@ -22,7 +24,7 @@ interface OtpSent {
   demoOtp?: string;
 }
 
-interface Session {
+export interface Session {
   student: Student;
   token: string;
 }
@@ -74,6 +76,30 @@ export function requestLoginOtp(mobile: string): Promise<ApiResult<OtpSent>> {
 
 export function verifyLogin(mobile: string, otp: string): Promise<ApiResult<Session>> {
   return apiPost<Session>("/api/auth/student/login/verify", { mobile, otp });
+}
+
+// Log in with the mobile number and the password (for a student who has set one)
+export function loginWithPassword(mobile: string, password: string): Promise<ApiResult<Session>> {
+  return apiPost<Session>("/api/auth/student/login/password", { mobile, password });
+}
+
+// Set a password for the first time, or reset a forgotten one: an OTP goes to the mobile number first, then it is sent with the new password.
+// The answer logs the student in (and every older login ends).
+export function requestPasswordOtp(mobile: string): Promise<ApiResult<OtpSent>> {
+  return apiPost<OtpSent>("/api/auth/student/password/request-otp", { mobile });
+}
+
+export function resetPassword(mobile: string, otp: string, newPassword: string): Promise<ApiResult<Session>> {
+  return apiPost<Session>("/api/auth/student/password/reset", { mobile, otp, newPassword });
+}
+
+// For a logged-in student: save the name and email, and change the password (the current one is asked again)
+export function updateProfile(token: string, fields: { name: string; email: string }): Promise<ApiResult<{ student: Student }>> {
+  return apiPatch<{ student: Student }>("/api/student/me", token, fields);
+}
+
+export function changePassword(token: string, currentPassword: string, newPassword: string): Promise<ApiResult<Session>> {
+  return apiPost<Session>("/api/student/change-password", { currentPassword, newPassword }, token);
 }
 
 // Asks the server who this token belongs to

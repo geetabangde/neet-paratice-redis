@@ -20,8 +20,13 @@ type TestResultProps = {
   correct: number;
   incorrect: number;
   total: number;
-  // Rank among other students. Needs a backend, so it is empty for now.
+  // Place among the students who handed in the test (1 = best), and how many did
   position?: number;
+  finishedBy?: number;
+  // Opens the leaderboard. Leave it out where there is none (the QBank practice).
+  onLeaderboard?: () => void;
+  // The test is not free and the student's plan has ended: there is no answer review (the page then offers the plans)
+  reviewLocked?: boolean;
 };
 
 const RADIUS = 15;
@@ -82,6 +87,9 @@ export default function TestResult({
   incorrect,
   total,
   position,
+  finishedBy,
+  onLeaderboard,
+  reviewLocked = false,
 }: TestResultProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -165,7 +173,7 @@ export default function TestResult({
               </span>
             }
             value={position === undefined ? "--" : `#${position}`}
-            label="Your position"
+            label={position !== undefined && finishedBy !== undefined ? `Your position (of ${finishedBy})` : "Your position"}
             valueClass=""
           />
           <StatCard
@@ -200,15 +208,36 @@ export default function TestResult({
           </p>
         ) : null}
 
-        <div className="mt-8 grid gap-3 sm:grid-cols-2">
-          <button
-            suppressHydrationWarning
-            type="button"
-            onClick={onReview}
-            className="rounded-lg border border-accent bg-white px-4 py-2.5 text-xs font-semibold hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            Review answer
-          </button>
+        {reviewLocked ? (
+          <p role="status" className="mt-4 rounded-lg bg-white p-3 text-center text-xs text-slate-700">
+            This test is not free and your plan has ended, so the answer review is not available.{" "}
+            <Link href="/dashboard/plans" className="font-semibold text-accent-dark hover:underline">
+              View plans
+            </Link>
+          </p>
+        ) : null}
+
+        <div className={`mt-8 grid gap-3 ${reviewLocked ? "sm:grid-cols-1" : onLeaderboard ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+          {reviewLocked ? null : (
+            <button
+              suppressHydrationWarning
+              type="button"
+              onClick={onReview}
+              className="rounded-lg border border-accent bg-white px-4 py-2.5 text-xs font-semibold hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              Review answer
+            </button>
+          )}
+          {onLeaderboard && !reviewLocked ? (
+            <button
+              suppressHydrationWarning
+              type="button"
+              onClick={onLeaderboard}
+              className="rounded-lg border border-accent bg-white px-4 py-2.5 text-xs font-semibold hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              Leaderboard
+            </button>
+          ) : null}
           {finishHref ? (
             <Link
               href={finishHref}

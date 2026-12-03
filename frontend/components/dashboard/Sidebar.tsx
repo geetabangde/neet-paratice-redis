@@ -75,7 +75,13 @@ export default function Sidebar({ onClose }: SidebarProps) {
 
       <div className="mt-auto pt-8">
         <p className="text-xs font-medium uppercase tracking-wide text-white">User account</p>
-        <div className="mt-3 flex items-center gap-3">
+        <Link
+          href="/dashboard/profile"
+          onClick={onClose}
+          aria-label="Your profile and password"
+          aria-current={pathname === "/dashboard/profile" ? "page" : undefined}
+          className="mt-3 flex items-center gap-3 rounded-xl p-1 hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-accent"
+        >
           <Image
             src={dashboardUser.avatar}
             alt=""
@@ -85,9 +91,9 @@ export default function Sidebar({ onClose }: SidebarProps) {
           />
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-white">{student.name}</p>
-            <p className="text-[10px] text-white/80">Course : {student.exam}</p>
+            <p className="text-[10px] text-accent underline">Profile and password</p>
           </div>
-        </div>
+        </Link>
         <button
           suppressHydrationWarning
           type="button"

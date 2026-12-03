@@ -11,6 +11,7 @@ import { Button, buttonStyles } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Checkbox, SelectField, TextField } from "@/components/ui/form-controls";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
+import { OptionImagePicker } from "@/components/ui/option-image-picker";
 import { Segmented } from "@/components/ui/segmented";
 import { cn } from "@/lib/cn";
 import { createQuestion, updateQuestion } from "@/lib/questions-api";
@@ -294,7 +295,11 @@ export function QuestionForm({
             <Card>
               <CardHeader
                 title="Options and correct answer"
-                description={values.type === "single" ? "Select one correct option." : "Select every correct option (at least two)."}
+                description={
+                  values.type === "single"
+                    ? "Select one correct option. Use the image icon in any option (or paste/drop) to add a picture."
+                    : "Select every correct option (at least two). Use the image icon in any option (or paste/drop) to add a picture."
+                }
               />
               <CardContent className="space-y-4">
                 {OPTION_KEYS.map((key) => {
@@ -322,6 +327,14 @@ export function QuestionForm({
                           }}
                           error={errors.options[key]}
                           placeholder={`Text for option ${key}`}
+                        />
+                        <OptionImagePicker
+                          optionKey={key}
+                          value={values.options[key]}
+                          onChange={(html) => {
+                            setValues((prev) => ({ ...prev, options: { ...prev.options, [key]: html } }));
+                            setErrors((prev) => ({ ...prev, options: { ...prev.options, [key]: undefined } }));
+                          }}
                         />
                       </div>
                       <div className="mt-8 shrink-0">

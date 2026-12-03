@@ -79,6 +79,48 @@ export const adminResetLimiter = rateLimit({
   handler: tooMany("Too many attempts. Please try again in a few minutes."),
 });
 
+// Student login with a password. Only wrong tries count. Two counters: one per address (IP) and one per mobile number, so a password
+// cannot be guessed from many addresses either. The OTP login stays open when a number is locked.
+export const studentPasswordLoginLimiter = rateLimit({
+  store: redisStoreFor("student-password-login"),
+  passOnStoreError: true,
+  windowMs: FIFTEEN_MINUTES,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  handler: tooMany("Too many failed attempts. Please try again in a few minutes, or log in with an OTP."),
+});
+
+export const studentPasswordLoginMobileLimiter = rateLimit({
+  store: redisStoreFor("student-password-login-mobile"),
+  passOnStoreError: true,
+  windowMs: FIFTEEN_MINUTES,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => {
+    const mobile = (req.body as { mobile?: unknown } | undefined)?.mobile;
+    return "mobile-" + (typeof mobile === "string" ? mobile.replace(/\D/g, "").slice(-10) : "none");
+  },
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  handler: tooMany("Too many failed attempts for this number. Please try again in a few minutes, or log in with an OTP."),
+});
+
+// A student changing their password while signed in: counted per student, and only a wrong current password counts (it answers 403)
+export const studentChangePasswordLimiter = rateLimit({
+  store: redisStoreFor("student-change-password"),
+  passOnStoreError: true,
+  windowMs: FIFTEEN_MINUTES,
+  limit: 5,
+  skipSuccessfulRequests: true,
+  requestWasSuccessful: (_req, res) => res.statusCode !== 403,
+  keyGenerator: (_req, res) => "student-" + String((res.locals.student as { id?: number } | undefined)?.id ?? "none"),
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  handler: tooMany("Too many wrong passwords. Please try again in a few minutes."),
+});
+
 // Changing the password while signed in: counted per admin, and only a wrong current password counts (it answers 403).
 // A password that is too weak (400) can be corrected and sent again without using up the tries.
 export const adminChangePasswordLimiter = rateLimit({

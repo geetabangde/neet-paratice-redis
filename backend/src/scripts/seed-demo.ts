@@ -7,8 +7,12 @@
 // Your own data is never changed. It needs the ten starter subjects (npm run seed:subjects).
 // Do not run it on the live site.
 import "dotenv/config";
+import fs from "node:fs";
+import path from "node:path";
+import zlib from "node:zlib";
 import type { RowDataPacket } from "mysql2";
 import { pool } from "../config/db";
+import { saveImage } from "../services/image.service";
 import { createModule, isDuplicateModule, type ModuleStatus } from "../services/module.service";
 import { createQuestion, type Difficulty, type OptionKey, type QuestionInput } from "../services/question.service";
 import { addPaperQuestions, type PaperQuestionInput } from "../services/test-paper.service";
@@ -157,6 +161,81 @@ function when(daysFromToday: number, hour: number, minute = 0): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(hour)}:${pad(minute)}`;
 }
 
+// Builds a small valid PNG buffer with a solid color (fallback if sample PNG files are not next to backend)
+function solidPng(r: number, g: number, b: number): Buffer {
+  const width = 96;
+  const height = 64;
+  const raw = Buffer.alloc(height * (1 + width * 3));
+  for (let y = 0; y < height; y += 1) {
+    const row = y * (1 + width * 3);
+    raw[row] = 0;
+    for (let x = 0; x < width; x += 1) {
+      const px = row + 1 + x * 3;
+      raw[px] = r;
+      raw[px + 1] = g;
+      raw[px + 2] = b;
+    }
+  }
+  const crcTable = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    crcTable[n] = c >>> 0;
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const out = Buffer.alloc(12 + data.length);
+    out.writeUInt32BE(data.length, 0);
+    out.write(type, 4, 4, "ascii");
+    data.copy(out, 8);
+    let c = 0xffffffff;
+    for (let i = 4; i < 8 + data.length; i += 1) c = crcTable[(c ^ out[i]) & 0xff] ^ (c >>> 8);
+    out.writeUInt32BE((c ^ 0xffffffff) >>> 0, 8 + data.length);
+    return out;
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 2; // RGB
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", zlib.deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+const DEMO_OPTION_ASSETS: Record<OptionKey, { fileName: string; sampleFile: string; color: [number, number, number] }> = {
+  A: { fileName: "demo-option-a.png", sampleFile: "anatomy.png", color: [12, 193, 224] },
+  B: { fileName: "demo-option-b.png", sampleFile: "physiology.png", color: [16, 185, 129] },
+  C: { fileName: "demo-option-c.png", sampleFile: "pathology.png", color: [245, 158, 11] },
+  D: { fileName: "demo-option-d.png", sampleFile: "pharmacology.png", color: [99, 102, 241] },
+};
+
+export async function ensureDemoOptionTokens(): Promise<Record<OptionKey, string>> {
+  const tokens = {} as Record<OptionKey, string>;
+  const subjectsDir = path.resolve(__dirname, "../../../frontend/public/subjects");
+  for (const key of LETTERS) {
+    const asset = DEMO_OPTION_ASSETS[key];
+    const [existing] = await pool.query<(RowDataPacket & { token: string })[]>(
+      "SELECT token FROM question_images WHERE file_name = ? LIMIT 1",
+      [asset.fileName],
+    );
+    if (existing[0]?.token) {
+      tokens[key] = existing[0].token;
+      continue;
+    }
+    const samplePath = path.join(subjectsDir, asset.sampleFile);
+    const bytes = fs.existsSync(samplePath) ? fs.readFileSync(samplePath) : solidPng(...asset.color);
+    tokens[key] = await saveImage(asset.fileName, "image/png", bytes);
+  }
+  return tokens;
+}
+
+export function optionHtmlWithImage(label: string, token: string, key: OptionKey): string {
+  return `<p>${label}</p><p><img src="/api/images/${token}" alt="Option ${key} sample image"></p>`;
+}
+
 // ---- add ----------------------------------------------------------------------------------
 
 function demoQuestion(
@@ -164,6 +243,7 @@ function demoQuestion(
   ids: { subjectId: number; topicId: number },
   n: number,
   multiple: boolean,
+  optionTokens?: Record<OptionKey, string>,
 ): QuestionInput {
   const first = LETTERS[(n - 1) % 4];
   const second = LETTERS[(n + 1) % 4];
@@ -176,7 +256,14 @@ function demoQuestion(
     text: `${DEMO_PREFIX} ${where.subject} > ${where.module} > ${where.topic}: question ${n}. Choose ${answerWords}.`,
     difficulty: DIFFICULTIES[(n - 1) % 3],
     type: multiple ? "multiple" : "single",
-    options: { A: `Option A (${where.topic})`, B: `Option B (${where.topic})`, C: `Option C (${where.topic})`, D: `Option D (${where.topic})` },
+    options: optionTokens
+      ? {
+          A: optionHtmlWithImage(`Option A (${where.topic})`, optionTokens.A, "A"),
+          B: optionHtmlWithImage(`Option B (${where.topic})`, optionTokens.B, "B"),
+          C: optionHtmlWithImage(`Option C (${where.topic})`, optionTokens.C, "C"),
+          D: optionHtmlWithImage(`Option D (${where.topic})`, optionTokens.D, "D"),
+        }
+      : { A: `Option A (${where.topic})`, B: `Option B (${where.topic})`, C: `Option C (${where.topic})`, D: `Option D (${where.topic})` },
     correct,
     explanation: `Demo explanation: ${answerWords} ${multiple ? "are" : "is"} correct for this sample question.`,
     reference: "Demo data",
@@ -191,6 +278,7 @@ async function add(): Promise<void> {
   const missing = Object.keys(CURRICULUM).filter((name) => !subjects.has(name));
   if (missing.length > 0) console.warn(`Skipped (subject not found, run npm run seed:subjects): ${missing.join(", ")}`);
 
+  const optionTokens = await ensureDemoOptionTokens();
   const counts = { modules: 0, topics: 0, questions: 0, tests: 0, partedTests: 0 };
   // For building the tests: the questions and topics made for each subject, in order
   const questionsBySubject = new Map<string, number[]>();
@@ -216,7 +304,13 @@ async function add(): Promise<void> {
           // The very first topic of each subject gets one "multiple correct" question, to try that type
           const multiple = n === QUESTIONS_PER_TOPIC && moduleIndex === 0 && topicIndex === 0;
           const made = await ensureQuestion(
-            demoQuestion({ subject, module: moduleDef.module, topic: topicName }, { subjectId, topicId: topic.id }, n, multiple),
+            demoQuestion(
+              { subject, module: moduleDef.module, topic: topicName },
+              { subjectId, topicId: topic.id },
+              n,
+              multiple,
+              optionTokens,
+            ),
           );
           if (made.created) counts.questions += 1;
           questionsBySubject.get(subject)?.push(made.id);
@@ -235,7 +329,7 @@ async function add(): Promise<void> {
       const inactive = await ensureTopic(limbs, HIDDEN.inactiveTopic.name, "inactive");
       if (inactive.created) counts.topics += 1;
       for (let n = 1; n <= 2; n += 1) {
-        const q = demoQuestion(where(HIDDEN.inactiveTopic.module, HIDDEN.inactiveTopic.name), { subjectId: hiddenSubjectId, topicId: inactive.id }, n, false);
+        const q = demoQuestion(where(HIDDEN.inactiveTopic.module, HIDDEN.inactiveTopic.name), { subjectId: hiddenSubjectId, topicId: inactive.id }, n, false, optionTokens);
         if ((await ensureQuestion(q)).created) counts.questions += 1;
       }
 
@@ -243,7 +337,7 @@ async function add(): Promise<void> {
       if (upperLimb !== null) {
         for (let n = 1; n <= 2; n += 1) {
           const draft: QuestionInput = {
-            ...demoQuestion(where("Limbs", "Upper Limb"), { subjectId: hiddenSubjectId, topicId: upperLimb }, n, false),
+            ...demoQuestion(where("Limbs", "Upper Limb"), { subjectId: hiddenSubjectId, topicId: upperLimb }, n, false, optionTokens),
             text: `${DEMO_PREFIX} Anatomy > Limbs > Upper Limb: DRAFT question ${n} (students must not see this).`,
             status: "draft",
           };
@@ -257,7 +351,13 @@ async function add(): Promise<void> {
     const hiddenTopic = await ensureTopic(hiddenModule.id, HIDDEN.inactiveModule.topic, "active");
     if (hiddenTopic.created) counts.topics += 1;
     for (let n = 1; n <= 2; n += 1) {
-      const q = demoQuestion(where(HIDDEN.inactiveModule.name, HIDDEN.inactiveModule.topic), { subjectId: hiddenSubjectId, topicId: hiddenTopic.id }, n, false);
+      const q = demoQuestion(
+        where(HIDDEN.inactiveModule.name, HIDDEN.inactiveModule.topic),
+        { subjectId: hiddenSubjectId, topicId: hiddenTopic.id },
+        n,
+        false,
+        optionTokens,
+      );
       if ((await ensureQuestion(q)).created) counts.questions += 1;
     }
   }
@@ -297,13 +397,20 @@ async function add(): Promise<void> {
 
   const letters: OptionKey[] = ["A", "B", "C", "D"];
   // Every seventh question has two right options, so the "select all that apply" screen can be tried too
-  const demoPaperQuestion = (test: string, n: number): PaperQuestionInput => {
+  const demoPaperQuestion = (test: string, n: number, withOptionImages = false): PaperQuestionInput => {
     const multiple = n % 7 === 0;
     const right: OptionKey[] = multiple ? ["A", "C"] : [letters[(n - 1) % 4]];
     return {
       text: `${DEMO_PREFIX} ${test}: question ${n}. Choose ${right.length > 1 ? "options A and C" : "option " + right[0]}.`,
       type: multiple ? "multiple" : "single",
-      options: { A: `Option A (question ${n})`, B: `Option B (question ${n})`, C: `Option C (question ${n})`, D: `Option D (question ${n})` },
+      options: withOptionImages
+        ? {
+            A: optionHtmlWithImage(`Option A (question ${n})`, optionTokens.A, "A"),
+            B: optionHtmlWithImage(`Option B (question ${n})`, optionTokens.B, "B"),
+            C: optionHtmlWithImage(`Option C (question ${n})`, optionTokens.C, "C"),
+            D: optionHtmlWithImage(`Option D (question ${n})`, optionTokens.D, "D"),
+          }
+        : { A: `Option A (question ${n})`, B: `Option B (question ${n})`, C: `Option C (question ${n})`, D: `Option D (question ${n})` },
       correct: right,
       explanation: `Demo explanation: ${right.length > 1 ? "options A and C are" : "option " + right[0] + " is"} correct for this sample question.`,
       reference: "Demo data",
@@ -333,7 +440,10 @@ async function add(): Promise<void> {
       endAt: test.end,
       status: "draft",
     });
-    await addPaperQuestions(made.id, Array.from({ length: test.questions }, (_, i) => demoPaperQuestion(test.title.replace(DEMO_PREFIX + " ", ""), i + 1)));
+    await addPaperQuestions(
+      made.id,
+      Array.from({ length: test.questions }, (_, i) => demoPaperQuestion(test.title.replace(DEMO_PREFIX + " ", ""), i + 1, true)),
+    );
     if (test.parts && (await ensureParts(made.id, test.parts))) counts.partedTests += 1;
     if (test.status !== "draft") await replaceTest(made.id, { ...made, status: test.status });
     counts.tests += 1;
@@ -349,6 +459,7 @@ async function remove(): Promise<void> {
   // Tests first, then questions (a question leaves the tests that use it by itself), then empty demo topics, then empty demo modules
   const [tests] = await pool.query("DELETE FROM tests WHERE title LIKE ?", [`${DEMO_PREFIX}%`]);
   const [questions] = await pool.query("DELETE FROM questions WHERE question_text LIKE ?", [`${DEMO_PREFIX}%`]);
+  await pool.query("DELETE FROM question_images WHERE file_name LIKE 'demo-option-%.png'");
 
   const subjects = await subjectsByName();
   const demoModules: { subject: string; name: string; topics: string[] }[] = [
@@ -388,9 +499,11 @@ async function remove(): Promise<void> {
 
 const removing = process.argv.includes("--remove");
 
-(removing ? remove() : add())
-  .catch((error: unknown) => {
-    console.error("Seed failed:", error instanceof Error ? error.message : error);
-    process.exitCode = 1;
-  })
-  .finally(() => pool.end());
+if (require.main === module) {
+  (removing ? remove() : add())
+    .catch((error: unknown) => {
+      console.error("Seed failed:", error instanceof Error ? error.message : error);
+      process.exitCode = 1;
+    })
+    .finally(() => pool.end());
+}

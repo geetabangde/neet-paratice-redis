@@ -22,12 +22,35 @@ export async function hasPaidPlan(studentId: number): Promise<boolean> {
 
 export const PAID_PLAN_MESSAGE = "This test is not free. Unlock this test, or choose an All Access plan.";
 
+// What a student is told when a test they handed in during a plan can no longer be opened (the plan has run out)
+export const REVIEW_LOCKED_MESSAGE =
+  "This test needs a paid plan, and yours has ended. Renew your plan, or unlock this test, to see your result, the answer review and the leaderboard again.";
+
+// The rule for the Test Series, in one place:
+//   a free test (Grand)  -> result, answer review and leaderboard are always there after the attempt
+//   Mini / Subject test  -> only while the student has an All Access plan that has not run out, or has unlocked this very test
+//   after the plan ends  -> nothing of a Mini / Subject test (a test unlocked on its own stays open: that was bought for itself)
+export async function canUseTest(studentId: number, testId: number, kind: string): Promise<boolean> {
+  return !needsPaidPlan(kind) || (await hasPaidPlan(studentId)) || (await isTestUnlocked(studentId, testId));
+}
+
+// The same rule as an SQL condition, for queries that look at many tests at once. The three arguments are SQL expressions
+// (column names written in this code, never text from a request).
+export function testAccessSql(studentId: string, kind: string, testId: string): string {
+  const paidKinds = PAID_KINDS.map((paidKind) => `'${paidKind}'`).join(", ");
+  return `(${kind} NOT IN (${paidKinds})
+    OR EXISTS (SELECT 1 FROM students acc_s JOIN plans acc_p ON acc_p.id = acc_s.plan_id
+                WHERE acc_s.id = ${studentId} AND acc_p.price > 0 AND acc_p.kind = 'all_access' AND (acc_s.plan_expires_at IS NULL OR acc_s.plan_expires_at > NOW()))
+    OR EXISTS (SELECT 1 FROM test_unlocks acc_u WHERE acc_u.student_id = ${studentId} AND acc_u.test_id = ${testId}))`;
+}
+
 // One row for each plan a student bought. The Analytics screen counts revenue from here.
 export const CREATE_PURCHASE_TABLES = [
   `CREATE TABLE IF NOT EXISTS plan_purchases (
     id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
     student_id INT UNSIGNED NOT NULL,
     plan_id    INT UNSIGNED NULL,
+    source_test_id INT UNSIGNED NULL,
     months     SMALLINT UNSIGNED NOT NULL,
     -- Whole rupees paid
     amount     INT UNSIGNED NOT NULL DEFAULT 0,
@@ -87,18 +110,73 @@ export interface CurrentPlan {
   expiresAt: string | null;
   // false once the expiry date has passed
   active: boolean;
+  // The test the student clicked to activate this plan (if any)
+  sourceTestTitle: string | null;
+}
+
+export interface UnlockedTest {
+  id: number;
+  title: string;
 }
 
 // The plan a student has now, or null when there is none
 export async function getStudentPlan(studentId: number): Promise<CurrentPlan | null> {
-  const [rows] = await pool.query<(RowDataPacket & { name: string; price: number; expiresAt: string | null; valid: number })[]>(
+  const [rows] = await pool.query<
+    (RowDataPacket & { name: string; price: number; expiresAt: string | null; valid: number; sourceTestTitle: string | null })[]
+  >(
     `SELECT p.name, p.price, DATE_FORMAT(s.plan_expires_at, '%Y-%m-%d') AS expiresAt,
-            (s.plan_expires_at IS NULL OR s.plan_expires_at > NOW()) AS valid
-       FROM students s JOIN plans p ON p.id = s.plan_id WHERE s.id = ? LIMIT 1`,
+            (s.plan_expires_at IS NULL OR s.plan_expires_at > NOW()) AS valid,
+            st.title AS sourceTestTitle
+       FROM students s
+       JOIN plans p ON p.id = s.plan_id
+       LEFT JOIN tests st ON st.id = s.plan_source_test_id
+      WHERE s.id = ? LIMIT 1`,
     [studentId],
   );
   const row = rows[0];
-  return row ? { name: row.name, price: row.price, expiresAt: row.expiresAt, active: row.valid === 1 } : null;
+  return row
+    ? { name: row.name, price: row.price, expiresAt: row.expiresAt, active: row.valid === 1, sourceTestTitle: row.sourceTestTitle ?? null }
+    : null;
+}
+
+// The tests this student unlocked one by one with the single-test plan, newest first
+export async function listUnlockedTests(studentId: number): Promise<UnlockedTest[]> {
+  const [rows] = await pool.query<(RowDataPacket & UnlockedTest)[]>(
+    `SELECT t.id, t.title
+       FROM test_unlocks u
+       JOIN tests t ON t.id = u.test_id
+      WHERE u.student_id = ? AND t.status <> 'draft'
+      ORDER BY u.created_at DESC, t.id DESC`,
+    [studentId],
+  );
+  return rows;
+}
+
+// Resolves an optional testId sent when starting a plan purchase into a real non-draft test id, or null
+export async function resolveSourceTestId(rawTestId: unknown): Promise<number | null> {
+  const testId = typeof rawTestId === "number" ? rawTestId : typeof rawTestId === "string" && /^\d+$/.test(rawTestId) ? Number(rawTestId) : NaN;
+  if (!Number.isSafeInteger(testId) || testId < 1) return null;
+  const [rows] = await pool.query<(RowDataPacket & { id: number })[]>("SELECT id FROM tests WHERE id = ? AND status <> 'draft' LIMIT 1", [testId]);
+  return rows[0]?.id ?? null;
+}
+
+// Adds plan_source_test_id / source_test_id columns to existing databases so we can record which test led to a plan activation. Safe to run again.
+export async function migratePlanSourceTest(): Promise<number> {
+  let changed = 0;
+  const targets: [string, string, string][] = [
+    ["students", "plan_source_test_id", "INT UNSIGNED NULL AFTER plan_expires_at"],
+    ["plan_purchases", "source_test_id", "INT UNSIGNED NULL AFTER plan_id"],
+  ];
+  for (const [table, column, definition] of targets) {
+    const [rows] = await pool.query<RowDataPacket[]>(
+      "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?",
+      [table, column],
+    );
+    if (rows.length > 0) continue;
+    await pool.query(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    changed += 1;
+  }
+  return changed;
 }
 
 // How a student pays, set by PAYMENT_MODE:
@@ -146,26 +224,41 @@ export async function findBuyablePlan(planName: string): Promise<BuyableOutcome>
 }
 
 // Writes the plan and its purchase record, on the connection of the caller (so they can be in one transaction with something else)
-export async function applyPlanPurchase(connection: PoolConnection, studentId: number, planId: number, months: number, paid: number): Promise<void> {
+export async function applyPlanPurchase(
+  connection: PoolConnection,
+  studentId: number,
+  planId: number,
+  months: number,
+  paid: number,
+  sourceTestId: number | null = null,
+): Promise<void> {
   // plan_expires_at is set before plan_id on purpose: MySQL reads plan_id as it was before this update
   await connection.query(
     `UPDATE students
         SET plan_expires_at = DATE_ADD(IF(plan_id = ? AND plan_expires_at > NOW(), plan_expires_at, NOW()), INTERVAL ? MONTH),
-            plan_id = ?
+            plan_id = ?,
+            plan_source_test_id = ?
       WHERE id = ?`,
-    [planId, months, planId, studentId],
+    [planId, months, planId, sourceTestId, studentId],
   );
-  await connection.query("INSERT INTO plan_purchases (student_id, plan_id, months, amount) VALUES (?, ?, ?, ?)", [studentId, planId, months, paid]);
+  await connection.query("INSERT INTO plan_purchases (student_id, plan_id, source_test_id, months, amount) VALUES (?, ?, ?, ?, ?)", [
+    studentId,
+    planId,
+    sourceTestId,
+    months,
+    paid,
+  ]);
 }
 
-export async function activatePlan(studentId: number, planName: string): Promise<PurchaseOutcome> {
+export async function activatePlan(studentId: number, planName: string, rawTestId?: unknown): Promise<PurchaseOutcome> {
   const found = await findBuyablePlan(planName);
   if (!found.ok) return found;
+  const sourceTestId = await resolveSourceTestId(rawTestId);
   // The plan change and the purchase record go in together: a failure between them must not give a plan with no record (or the reverse)
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
-    await applyPlanPurchase(connection, studentId, found.plan.id, found.plan.months, found.plan.price);
+    await applyPlanPurchase(connection, studentId, found.plan.id, found.plan.months, found.plan.price, sourceTestId);
     await connection.commit();
   } catch (error) {
     await connection.rollback();

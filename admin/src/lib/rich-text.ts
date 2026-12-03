@@ -47,3 +47,35 @@ export function preview(value: string): string {
   const words = plainText(value);
   return hasImage(value) ? `${words} [image]`.trim() : words;
 }
+
+// First uploaded image token inside a rich-text string, or null when there is none
+export function extractImageToken(value: string): string | null {
+  const match = /\/api\/images\/([0-9a-f]{32})/i.exec(value);
+  return match ? match[1] : null;
+}
+
+// Replaces or appends an option image (<img src="/api/images/<token>">) while preserving any existing text
+export function withOptionImage(value: string, token: string, alt: string): string {
+  const trimmed = value.trim();
+  if (trimmed === "") return `<p><img src="/api/images/${token}" alt="${escapeHtml(alt)}"></p>`;
+  const base = looksLikeHtml(trimmed)
+    ? trimmed
+    : trimmed
+        .split(/\r?\n/)
+        .map((line) => `<p>${escapeHtml(line)}</p>`)
+        .join("");
+  if (hasImage(base)) {
+    return base.replace(/\/api\/images\/[0-9a-f]{32}/i, `/api/images/${token}`);
+  }
+  return `${base}<p><img src="/api/images/${token}" alt="${escapeHtml(alt)}"></p>`;
+}
+
+// Removes all embedded images from an option value while keeping any text
+export function withoutOptionImages(value: string): string {
+  if (!hasImage(value)) return value;
+  const cleaned = value
+    .replace(/<img\b[^>]*>/gi, "")
+    .replace(/<p>(?:\s|&nbsp;|<br\s*\/?>)*<\/p>/gi, "")
+    .trim();
+  return cleaned;
+}

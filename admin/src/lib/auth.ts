@@ -12,6 +12,9 @@ export interface AdminUser {
   name: string;
   email: string;
   role: string;
+  // The admin's own details (Admin settings > Admin profile). Empty text until they are filled in.
+  phone: string;
+  about: string;
 }
 
 let accessToken: string | null = null;

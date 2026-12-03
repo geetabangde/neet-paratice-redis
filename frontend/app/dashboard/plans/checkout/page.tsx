@@ -10,18 +10,25 @@ export const metadata: Metadata = {
 };
 
 type CheckoutPageProps = {
-  searchParams: Promise<{ plan?: string | string[] }>;
+  searchParams: Promise<{ plan?: string | string[]; testId?: string | string[] }>;
 };
 
 const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
-// Reads ?plan= from the address (set by "Buy Now"), so it sits inside Suspense
+function parseTestId(raw: string | undefined): number | undefined {
+  if (!raw || !/^\d+$/.test(raw)) return undefined;
+  const id = Number(raw);
+  return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+}
+
+// Reads ?plan= and optional ?testId= from the address, so it sits inside Suspense
 async function Checkout({ searchParams }: CheckoutPageProps) {
   const params = await searchParams;
   const plan = first(params.plan);
   // Opened without a choice: back to the plans
   if (!plan) redirect("/dashboard/plans");
-  return <PlanCheckout planName={plan} />;
+  const testId = parseTestId(first(params.testId));
+  return <PlanCheckout planName={plan} testId={testId} />;
 }
 
 export default function PlanCheckoutPage({ searchParams }: CheckoutPageProps) {

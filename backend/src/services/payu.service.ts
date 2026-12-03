@@ -1,7 +1,16 @@
 import crypto from "node:crypto";
 import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { pool } from "../config/db";
-import { applyPlanPurchase, applyTestUnlock, checkUnlockable, findBuyablePlan, getStudentPlan, paymentMode, type CurrentPlan } from "./student-plan.service";
+import {
+  applyPlanPurchase,
+  applyTestUnlock,
+  checkUnlockable,
+  findBuyablePlan,
+  getStudentPlan,
+  paymentMode,
+  resolveSourceTestId,
+  type CurrentPlan,
+} from "./student-plan.service";
 import { findStudentById } from "./student.service";
 
 // Payment through PayU (https://payu.in), "hosted checkout": the student leaves for PayU's own page, pays there, and PayU sends
@@ -164,12 +173,13 @@ async function startPayment(
 }
 
 // The student wants to buy an All Access plan: make the order, with the price saved in the database
-export async function startPlanPayment(studentId: number, planName: string): Promise<StartOutcome> {
+export async function startPlanPayment(studentId: number, planName: string, rawTestId?: unknown): Promise<StartOutcome> {
   const settings = payuSettings();
   if (!settings) return { ok: false, status: 503, message: "Online payment is not set up yet." };
   const found = await findBuyablePlan(planName);
   if (!found.ok) return found;
-  return startPayment(settings, studentId, { kind: "plan", planId: found.plan.id, testId: null, amount: found.plan.price, title: found.plan.name });
+  const sourceTestId = await resolveSourceTestId(rawTestId);
+  return startPayment(settings, studentId, { kind: "plan", planId: found.plan.id, testId: sourceTestId, amount: found.plan.price, title: found.plan.name });
 }
 
 // The student wants to unlock one test: make the order, with the price of the single-test plan
@@ -235,7 +245,7 @@ async function completeOrder(order: OrderRow, payuId: string): Promise<void> {
     if (order.kind === "plan") {
       const [plans] = await connection.query<(RowDataPacket & { months: number })[]>("SELECT duration_months AS months FROM plans WHERE id = ? LIMIT 1", [order.planId]);
       if (plans[0] && order.planId !== null) {
-        await applyPlanPurchase(connection, order.studentId, order.planId, plans[0].months, order.amount);
+        await applyPlanPurchase(connection, order.studentId, order.planId, plans[0].months, order.amount, order.testId);
       } else {
         // The plan was deleted between the order and the payment. The money was taken, so it is recorded and flagged.
         console.error(`PAID BUT NOT APPLIED: order ${order.txnid} (student ${order.studentId}): the plan no longer exists.`);

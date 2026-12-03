@@ -106,6 +106,23 @@ Admin password:
 - The email needs a mail server: set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` and `MAIL_FROM` in `backend/.env` (for example the mailbox of your own domain in hPanel). Without `SMTP_HOST` nothing is sent and the link is written to the backend's log, which is enough to try it on your own computer.
 - The tables for this (`admin_password_resets` and the `admins.password_changed_at` column) are made by the backend when it starts, also on an older database.
 
+Admin profile:
+
+- Admin settings > Admin profile saves the admin's name, email, mobile number and a short "About" text (`PATCH /api/admin/profile`; the `admins.phone` and `admins.about` columns are made by the backend when it starts). The name in the top bar changes at once.
+- **Changing the email also asks for the current password**: the email is where "Forgot password" links go, so a stolen login must not be able to move the account to another email. Only wrong passwords count against the limit (5 in 15 minutes). A "Forgot password" link sent to the old email stops working after the change.
+
+Student accounts (profile and password):
+
+- Students log in with their mobile number and an **OTP** (always possible). A **password is an extra way in**: the login page has two tabs, "Log in with OTP" and "Log in with password".
+- **Profile** (`/dashboard/profile`, opened from the name at the bottom of the sidebar): the student changes the name and email. The mobile number is the login, so it cannot be changed there.
+- **Set a password**: Profile > Password. An OTP is sent to the student's own mobile first, then the OTP and the new password are sent together (`/api/auth/student/password/request-otp` and `/reset`). A weak password does not use up the OTP.
+- **Change password** (a student who has one): Profile > Password asks for the current password again (5 wrong tries in 15 minutes, counted per student).
+- **Forgot password**: "Forgot password?" under the password tab opens `/login/forgot-password`: the OTP goes to the mobile number, then the new password is typed. The student is logged in afterwards.
+- Rules for a password: 8 to 72 characters with a letter and a number, not a common one, and without the name of the email. Only a bcrypt hash is stored (`students.password_hash`); it is never sent to a browser.
+- **Every password change or reset logs the student out of all other devices** (a token issued before the change stops working, `students.password_changed_at`). The browser that made the change gets a fresh token.
+- Password login says "Invalid mobile number or password." for a wrong number, a number without a password, a wrong password and an inactive account alike. Wrong tries are counted per address and per mobile number (10 in 15 minutes); the OTP login stays open when a number is blocked.
+- The new columns and the new OTP purpose are made by the backend when it starts, also on an older database. An OTP SMS is sent for "set / forgot password" like for a login, so `OTP_MODE=msg91` needs the MSG91 settings, and a real SMS is sent each time.
+
 Text editor with pictures:
 
 - In the admin panel the **question text**, the four **options** and the **explanation** (Question Bank, and the questions of a test) are written in the same editor: bold, italic, underline, sub/superscript, lists, links, tables and **pictures**. Press the picture button in the bar, or paste a screenshot / drop a picture file into the text. PNG, JPG, WebP or GIF, up to 2 MB each; the picture is uploaded at once and shown in the text. To take one out, click it and press Delete.

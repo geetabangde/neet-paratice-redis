@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { isSessionActive } from "../services/admin-session.service";
 import { ADMIN_ROLES, findAdminById, isTokenFromBeforePasswordChange, toSafeAdmin, verifyAdminAccessToken } from "../services/auth.service";
-import { findStudentById, toSafeStudent, verifyStudentToken } from "../services/student.service";
+import { findStudentById, isStudentTokenFromBeforePasswordChange, toSafeStudent, verifyStudentAccessToken } from "../services/student.service";
 
 // Guards admin-only routes. On success the safe admin is placed in res.locals.admin.
 export async function requireAdmin(req: Request, res: Response, next: NextFunction): Promise<void> {
@@ -54,16 +54,17 @@ export async function requireStudent(req: Request, res: Response, next: NextFunc
     return;
   }
 
-  const studentId = verifyStudentToken(token);
-  if (studentId === null) {
+  const verified = verifyStudentAccessToken(token);
+  if (verified === null) {
     res.status(401).json({ success: false, message: "Invalid or expired token" });
     return;
   }
 
   try {
-    // Look the student up again: a deactivated student is locked out even with an unexpired token
-    const student = await findStudentById(studentId);
-    if (!student || student.status !== "active") {
+    // Look the student up again: a deactivated student is locked out even with an unexpired token,
+    // and so is a token that was issued before the password was last set or changed
+    const student = await findStudentById(verified.id);
+    if (!student || student.status !== "active" || isStudentTokenFromBeforePasswordChange(verified.issuedAt, student)) {
       res.status(401).json({ success: false, message: "Invalid or expired token" });
       return;
     }

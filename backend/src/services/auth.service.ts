@@ -13,6 +13,8 @@ export const CREATE_ADMINS_TABLE = `
     role       VARCHAR(30)  NOT NULL DEFAULT 'admin',
     status     ENUM('active','inactive') NOT NULL DEFAULT 'active',
     password_changed_at BIGINT UNSIGNED NULL,
+    phone      VARCHAR(20)  NOT NULL DEFAULT '',
+    about      VARCHAR(500) NOT NULL DEFAULT '',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
@@ -47,6 +49,25 @@ export async function migrateAdminPasswordChangedAt(): Promise<boolean> {
   return true;
 }
 
+// An older database has admins without the phone and about columns (the admin profile): this adds what is missing. Safe to run again.
+export async function migrateAdminProfileColumns(): Promise<number> {
+  const wanted: [string, string][] = [
+    ["phone", "VARCHAR(20) NOT NULL DEFAULT '' AFTER password_changed_at"],
+    ["about", "VARCHAR(500) NOT NULL DEFAULT '' AFTER phone"],
+  ];
+  let added = 0;
+  for (const [column, definition] of wanted) {
+    const [rows] = await pool.query<RowDataPacket[]>(
+      "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'admins' AND COLUMN_NAME = ?",
+      [column],
+    );
+    if (rows.length > 0) continue;
+    await pool.query(`ALTER TABLE admins ADD COLUMN ${column} ${definition}`);
+    added += 1;
+  }
+  return added;
+}
+
 export const ADMIN_ROLES = ["admin"] as const;
 
 function jwtSecret(): string {
@@ -62,7 +83,7 @@ export function assertAuthConfig(): void {
   jwtSecret();
 }
 
-const ADMIN_COLUMNS = "id, name, email, password, role, status, password_changed_at AS passwordChangedAt";
+const ADMIN_COLUMNS = "id, name, email, password, role, status, password_changed_at AS passwordChangedAt, phone, about";
 
 // MySQL hands a BIGINT column back as a number or a string depending on its size: make it a number (or null)
 function withNumbers(row: AdminRow | undefined): AdminRow | null {
@@ -96,7 +117,7 @@ export function hashPassword(plain: string): Promise<string> {
 }
 
 export function toSafeAdmin(admin: AdminRow): SafeAdmin {
-  return { id: admin.id, name: admin.name, email: admin.email, role: admin.role };
+  return { id: admin.id, name: admin.name, email: admin.email, role: admin.role, phone: admin.phone, about: admin.about };
 }
 
 // Signs a token for one person. "role" says whether it is an admin or a student token.

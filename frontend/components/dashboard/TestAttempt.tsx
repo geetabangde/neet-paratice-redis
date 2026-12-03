@@ -26,6 +26,7 @@ import QuestionImage from "./QuestionImage";
 import RichText from "./RichText";
 import ExamPalette from "./ExamPalette";
 import type { PaletteStatus } from "./QuestionPalette";
+import LeaderboardDialog from "./LeaderboardDialog";
 import TestResult from "./TestResult";
 import { useModalDialog } from "./useModalDialog";
 
@@ -74,6 +75,8 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
   const [resultOpen, setResultOpen] = useState(attempt.status === "submitted");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [reviewing, setReviewing] = useState(false);
+  // The leaderboard of this test (only for a test that is over)
+  const [boardOpen, setBoardOpen] = useState(false);
   const [calculatorOpen, setCalculatorOpen] = useState(false);
   const [paperOpen, setPaperOpen] = useState(false);
   const [instructionsOpen, setInstructionsOpen] = useState(false);
@@ -466,7 +469,7 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
                       aria-checked={selected}
                       disabled={reviewing || done !== null}
                       onClick={() => choose(letter)}
-                      className={`flex w-full items-center gap-3 rounded-md border px-3 py-3 text-left text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                      className={`flex w-full items-start gap-3 rounded-md border px-3 py-3 text-left text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                         isRight
                           ? "border-green-600 bg-green-100"
                           : pickedWrong
@@ -478,7 +481,7 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
                     >
                       <span
                         aria-hidden="true"
-                        className={`flex h-4 w-4 shrink-0 items-center justify-center border-2 ${
+                        className={`mt-1 flex h-4 w-4 shrink-0 items-center justify-center border-2 ${
                           question.type === "single"
                             ? "rounded-full"
                             : "rounded-sm"
@@ -490,8 +493,8 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
                           />
                         ) : null}
                       </span>
-                      <span className="flex-1">
-                        {letter}. <RichText value={question.options[letter]} inline />
+                      <span className="min-w-0 flex-1">
+                        {letter}. <RichText value={question.options[letter]} inline option />
                       </span>
                       {isRight ? (
                         <span
@@ -558,6 +561,9 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
                 className={plain}
               >
                 Previous
+              </button>
+              <button suppressHydrationWarning type="button" onClick={() => setBoardOpen(true)} className={plain}>
+                Leaderboard
               </button>
               <Link
                 href="/dashboard/test-series"
@@ -833,13 +839,23 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
         onClose={() => {
           // Closing the result goes to the review, so the right and wrong answers are always visible
           setResultOpen(false);
-          setReviewing(true);
+          // No review when the plan has ended (a test that is not free): back to the list
+          if (done?.reviewLocked) router.push("/dashboard/test-series");
+          else setReviewing(true);
         }}
         onReview={() => {
           setResultOpen(false);
           setReviewing(true);
           setIndex(0);
         }}
+        onLeaderboard={() => {
+          // The leaderboard opens over the review (closing it leaves the review on screen)
+          setResultOpen(false);
+          setReviewing(true);
+          setIndex(0);
+          setBoardOpen(true);
+        }}
+        reviewLocked={done?.reviewLocked === true}
         finishHref="/dashboard/test-series"
         marks={
           resultData
@@ -851,7 +867,10 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
         incorrect={resultData?.incorrect ?? 0}
         total={resultData?.total ?? total}
         position={resultData?.position}
+        finishedBy={resultData?.finishedBy}
       />
+
+      <LeaderboardDialog testId={attempt.testId} open={boardOpen} onClose={() => setBoardOpen(false)} />
     </div>
   );
 }

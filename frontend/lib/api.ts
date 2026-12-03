@@ -41,6 +41,14 @@ export function apiPost<T>(path: string, body: unknown, token?: string): Promise
   });
 }
 
+export function apiPatch<T>(path: string, token: string, body: unknown): Promise<ApiResult<T>> {
+  return request<T>(path, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  });
+}
+
 export function apiPut<T>(path: string, token: string, body?: unknown): Promise<ApiResult<T>> {
   return request<T>(path, {
     method: "PUT",

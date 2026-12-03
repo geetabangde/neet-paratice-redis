@@ -303,7 +303,7 @@ export default function PracticeView({ title, questions, durationMinutes, submit
                         : "bg-white hover:bg-slate-50"
                 }`}
               >
-                <span className="flex items-start gap-3">
+                <span className="flex min-w-0 flex-1 items-start gap-3">
                   <span
                     aria-hidden="true"
                     className={`mt-0.5 flex h-3 w-3 shrink-0 items-center justify-center rounded-full border ${
@@ -312,9 +312,9 @@ export default function PracticeView({ title, questions, durationMinutes, submit
                   >
                     {selected ? <span className="h-1.5 w-1.5 rounded-full bg-slate-500" /> : null}
                   </span>
-                  <span>
+                  <span className="min-w-0 flex-1">
                     <span className="font-semibold text-slate-700">
-                      {letter}. <RichText value={question.options[letter]} inline />
+                      {letter}. <RichText value={question.options[letter]} inline option />
                     </span>
                     {isRight ? (
                       <span className="mt-1 flex items-center gap-1 font-medium text-green-600">
