@@ -96,7 +96,7 @@ export default function PlanGrid({ testId }: { testId?: number }) {
         </div>
       ) : null}
 
-      <div className="mt-8 grid items-stretch gap-5 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-10 grid items-stretch gap-5 sm:grid-cols-2 lg:grid-cols-4">
         {plans.map((plan) => (
           <PlanOfferCard
             key={plan.id}

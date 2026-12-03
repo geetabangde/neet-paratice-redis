@@ -36,20 +36,32 @@ export default function PlanOfferCard({
   const testQuery = selectedTest ? `&testId=${selectedTest.id}` : "";
 
   return (
-    <div className={`flex h-full flex-col rounded-2xl p-1.5 ${badge ? "bg-accent pt-0" : "bg-[#d3f3f9]"}`}>
-      {badge ? <span className="mx-auto mb-2 mt-3 rounded bg-white px-4 py-1 text-xs font-semibold uppercase text-accent">{badge}</span> : null}
+    <div className={`relative flex h-full flex-col rounded-2xl p-1.5 ${badge ? "bg-accent" : "bg-[#d3f3f9]"}`}>
+      {badge ? (
+        <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-accent px-3.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white shadow-sm">
+          {badge}
+        </span>
+      ) : null}
       <div className="flex flex-1 flex-col rounded-xl bg-white p-5">
-        <div className="mb-2 flex flex-wrap items-center gap-2">
+        <div className="mb-2 flex min-h-[1.5rem] flex-wrap items-center gap-2">
+          {single ? (
+            <span className="inline-flex items-center rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+              Single Test
+            </span>
+          ) : (
+            <ProBadge />
+          )}
           {current ? <span className="w-fit rounded bg-green-600 px-2 py-0.5 text-[10px] font-semibold uppercase text-white">✓ Active plan</span> : null}
-          {!single ? <ProBadge /> : null}
         </div>
         <h2 className="text-xl font-bold leading-tight">{plan.name}</h2>
 
-        <p className="mt-4 flex items-baseline gap-2">
+        <p className="mt-4 flex flex-wrap items-baseline gap-x-2 gap-y-1">
           <span className="text-4xl font-bold tracking-tight">{rupees(plan.price)}</span>
-          <span className="text-sm text-slate-600">{single ? "for 1 test" : `for ${monthsLabel(plan.durationMonths)}`}</span>
+          <span className="whitespace-nowrap text-sm text-slate-600">{single ? "for 1 test" : `for ${monthsLabel(plan.durationMonths)}`}</span>
         </p>
-        {perMonth !== null ? <p className="mt-1 text-xs text-slate-500">About {rupees(perMonth)} a month</p> : null}
+        <p className="mt-1 min-h-[1rem] text-xs text-slate-500">
+          {perMonth !== null ? `About ${rupees(perMonth)} a month` : ""}
+        </p>
 
         {current && sourceTestTitle ? (
           <p className="mt-3 rounded-lg bg-green-50 px-3 py-2 text-xs text-green-800">
