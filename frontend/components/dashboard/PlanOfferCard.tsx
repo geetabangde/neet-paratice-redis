@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { PlanOffer, SeriesTest, UnlockedTest } from "@/lib/studentContent";
+import ProBadge from "./ProBadge";
 
 const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;
 
@@ -38,7 +39,10 @@ export default function PlanOfferCard({
     <div className={`flex h-full flex-col rounded-2xl p-1.5 ${badge ? "bg-accent pt-0" : "bg-[#d3f3f9]"}`}>
       {badge ? <span className="mx-auto mb-2 mt-3 rounded bg-white px-4 py-1 text-xs font-semibold uppercase text-accent">{badge}</span> : null}
       <div className="flex flex-1 flex-col rounded-xl bg-white p-5">
-        {current ? <span className="mb-2 w-fit rounded bg-green-600 px-2 py-0.5 text-[10px] font-semibold uppercase text-white">✓ Active plan</span> : null}
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          {current ? <span className="w-fit rounded bg-green-600 px-2 py-0.5 text-[10px] font-semibold uppercase text-white">✓ Active plan</span> : null}
+          {!single ? <ProBadge /> : null}
+        </div>
         <h2 className="text-xl font-bold leading-tight">{plan.name}</h2>
 
         <p className="mt-4 flex items-baseline gap-2">

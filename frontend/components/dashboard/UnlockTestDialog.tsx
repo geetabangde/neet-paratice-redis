@@ -94,13 +94,13 @@ export default function UnlockTestDialog({ test, price, paymentMode, onClose, on
           ) : null}
 
           <div className="mt-3 rounded-xl bg-white p-4">
-            <p className="text-sm font-semibold">Or get All Access</p>
+            <p className="text-sm font-semibold">Or get PRO</p>
             <p className="mt-1 text-xs text-slate-600">Full access to the QBank and to every test, for 1, 3 or 6 months.</p>
             <Link
               href="/dashboard/plans"
               className="mt-3 block w-full rounded-lg border border-accent px-4 py-2.5 text-center text-xs font-semibold hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
-              See All Access plans
+              See PRO plans
             </Link>
           </div>
 

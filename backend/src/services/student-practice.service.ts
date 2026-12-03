@@ -211,7 +211,7 @@ export async function revealAnswers(ids: number[]): Promise<Record<number, Revea
 // ---- Who may practise what ----------------------------------------------------------------------------
 // A module the admin switched on as free is open to every student. Any other module needs an All Access plan.
 
-export const PRACTICE_PAID_MESSAGE = "This module is not free. Get an All Access plan to practise it.";
+export const PRACTICE_PAID_MESSAGE = "This module is not free. Get a PRO plan to practise it.";
 
 export async function canPractiseTopic(studentId: number, topicId: number): Promise<boolean> {
   const [rows] = await pool.query<(RowDataPacket & { isFree: number })[]>(

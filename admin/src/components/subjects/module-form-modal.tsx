@@ -104,7 +104,7 @@ function ModuleForm({
 
       <Checkbox
         label="Free for every student"
-        description="A module that is not free can be practised only by students with an All Access plan. Its topics show a lock to the others."
+        description="A module that is not free can be practised only by students with a PRO plan. Its topics show a lock to the others."
         checked={isFree}
         onChange={(e) => setIsFree(e.target.checked)}
       />

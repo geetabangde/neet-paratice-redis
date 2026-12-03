@@ -98,7 +98,7 @@ function PlanForm({
         hint={kind === "single_test" ? "The student pays this price to unlock ONE test that is not free (the student chooses the test)." : "Full access to the QBank and to every test, for the number of months below."}
         wrapperClassName="sm:col-span-2"
       >
-        <option value="all_access">All Access (full QBank and Test Series, for some months)</option>
+        <option value="all_access">PRO (full QBank and Test Series, for some months)</option>
         <option value="single_test">Single test (unlocks one test)</option>
       </SelectField>
       <TextField label="Price (₹)" required type="number" min={0} value={price} onChange={(e) => setPrice(e.target.value)} error={errors.price} />

@@ -6,6 +6,7 @@ import { useCallback } from "react";
 import { fetchSubjectWithModules, questionImageUrl } from "@/lib/studentContent";
 import { moduleLook, topicLook } from "@/lib/subjectLook";
 import { useStudentFetch } from "@/lib/useStudentFetch";
+import ProBadge from "./ProBadge";
 import TopicCard from "./TopicCard";
 
 const messageClass = "mt-5 rounded-xl bg-white p-6 text-sm text-slate-600";
@@ -116,8 +117,8 @@ export default function SubjectTopics({ slug }: { slug: string }) {
                     {module.topics.length} {module.topics.length === 1 ? "topic" : "topics"} · {module.questionCount} MCQs · {module.answeredCount} done
                   </p>
                   {module.locked ? (
-                    <Link href="/dashboard/plans" className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent-dark hover:underline">
-                      🔒 All Access
+                    <Link href="/dashboard/plans" className="inline-flex items-center hover:opacity-90" aria-label="PRO plan required">
+                      <ProBadge />
                     </Link>
                   ) : null}
                 </div>

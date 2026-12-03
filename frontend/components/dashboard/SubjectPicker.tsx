@@ -2,6 +2,7 @@ import Image from "next/image";
 import { subjectLook } from "@/lib/subjectLook";
 import type { PickerSubject } from "@/lib/studentContent";
 import { DocIcon } from "./icons";
+import ProBadge from "./ProBadge";
 
 type SubjectPickerProps = {
   subjects: PickerSubject[];
@@ -48,7 +49,11 @@ export default function SubjectPicker({ subjects, selected, onToggleSubject, onT
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-base font-semibold">{subject.name}</span>
                     {!hasModules ? <span className="block text-[11px] text-slate-700">No modules yet</span> : null}
-                    {hasModules && !hasOpen ? <span className="block text-[11px] text-slate-700">🔒 Needs an All Access plan</span> : null}
+                    {hasModules && !hasOpen ? (
+                      <span className="mt-0.5 inline-flex items-center gap-1.5 text-[11px] text-slate-700">
+                        <ProBadge /> Plan required
+                      </span>
+                    ) : null}
                   </span>
                   <input
                     suppressHydrationWarning
@@ -85,7 +90,7 @@ export default function SubjectPicker({ subjects, selected, onToggleSubject, onT
                             <span className="mt-0.5 flex items-center gap-1 text-xs text-slate-700">
                               <DocIcon className="h-3.5 w-3.5" />
                               {countFor ? countFor(module) : module.questionCount} MCQs
-                              {module.locked ? <span className="ml-1 font-semibold text-accent-dark">🔒 All Access</span> : null}
+                              {module.locked ? <ProBadge className="ml-1" /> : null}
                             </span>
                           </span>
                         </label>

@@ -32,7 +32,7 @@ export const STARTER_PLANS: PlanInput[] = [
     features: ["Unlocks 1 test that is not free", "You choose the test", "Answers and explanations of that test"],
   },
   {
-    name: "All Access 1 Month",
+    name: "PRO 1 Month",
     price: 129,
     durationMonths: 1,
     kind: "all_access",
@@ -40,7 +40,7 @@ export const STARTER_PLANS: PlanInput[] = [
     features: ["Full access to QBank and Test Series", "Every test unlocked, free or not", "Valid for 1 month"],
   },
   {
-    name: "All Access 3 Months",
+    name: "PRO 3 Months",
     price: 360,
     durationMonths: 3,
     kind: "all_access",
@@ -48,7 +48,7 @@ export const STARTER_PLANS: PlanInput[] = [
     features: ["Full access to QBank and Test Series", "Every test unlocked, free or not", "Valid for 3 months"],
   },
   {
-    name: "All Access 6 Months",
+    name: "PRO 6 Months",
     price: 599,
     durationMonths: 6,
     kind: "all_access",

@@ -8,6 +8,7 @@ import { clearToken, getToken } from "@/lib/studentAuth";
 import { fetchPlanOffers, fetchSeriesTests, purchasePlan, unlockTest, type CurrentPlan, type SeriesTest } from "@/lib/studentContent";
 import { useStudentFetch } from "@/lib/useStudentFetch";
 import { monthsLabel } from "./PlanOfferCard";
+import ProBadge from "./ProBadge";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -222,7 +223,7 @@ export default function PlanCheckout({ planName, testId }: { planName: string; t
       <div className="mt-6 rounded-xl bg-white p-6 shadow-sm">
         <div className="flex items-start justify-between gap-3">
           <h1 className="text-2xl font-bold leading-none">{plan.name}</h1>
-          <span className="rounded bg-black px-2 py-0.5 text-[10px] font-semibold text-white">{isSingle ? "Single Test" : "All Access"}</span>
+          {isSingle ? <span className="rounded bg-black px-2 py-0.5 text-[10px] font-semibold text-white">Single Test</span> : <ProBadge />}
         </div>
 
         {selectedTest ? (

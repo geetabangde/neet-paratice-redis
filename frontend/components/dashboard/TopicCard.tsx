@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { SubjectTopic } from "@/types/dashboard";
+import ProBadge from "./ProBadge";
 
 type TopicCardProps = {
   topic: SubjectTopic;
@@ -59,7 +60,7 @@ export default function TopicCard({ topic, href }: TopicCardProps) {
             {topic.durationMinutes ?? 15} min
           </span>
           {topic.locked ? (
-            <span className="font-semibold text-accent-dark">🔒 All Access</span>
+            <ProBadge />
           ) : topic.done !== undefined ? (
             <span>· {topic.done} done</span>
           ) : null}

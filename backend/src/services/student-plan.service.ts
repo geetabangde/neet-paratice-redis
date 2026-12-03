@@ -20,7 +20,7 @@ export async function hasPaidPlan(studentId: number): Promise<boolean> {
   return rows.length > 0;
 }
 
-export const PAID_PLAN_MESSAGE = "This test is not free. Unlock this test, or choose an All Access plan.";
+export const PAID_PLAN_MESSAGE = "This test is not free. Unlock this test, or choose a PRO plan.";
 
 // What a student is told when a test they handed in during a plan can no longer be opened (the plan has run out)
 export const REVIEW_LOCKED_MESSAGE =
@@ -330,11 +330,11 @@ export async function checkUnlockable(studentId: number, testId: number): Promis
   const test = tests[0];
   if (!test || test.status === "draft") return { ok: false, status: 404, message: "Test not found" };
   if (!needsPaidPlan(test.kind)) return { ok: false, status: 409, message: "This test is free. No payment is needed." };
-  if (await hasPaidPlan(studentId)) return { ok: false, status: 409, message: "Your All Access plan already includes this test." };
+  if (await hasPaidPlan(studentId)) return { ok: false, status: 409, message: "Your PRO plan already includes this test." };
   if (await isTestUnlocked(studentId, testId)) return { ok: true, alreadyUnlocked: true };
 
   const plan = await getSingleTestPlan();
-  if (!plan) return { ok: false, status: 409, message: "Unlocking one test is not available right now. Please choose an All Access plan." };
+  if (!plan) return { ok: false, status: 409, message: "Unlocking one test is not available right now. Please choose a PRO plan." };
   return { ok: true, alreadyUnlocked: false, plan, testTitle: test.title };
 }
 

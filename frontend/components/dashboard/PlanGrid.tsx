@@ -77,7 +77,7 @@ export default function PlanGrid({ testId }: { testId?: number }) {
             <p className="font-semibold text-brand-950">{selectedTest.title}</p>
             <p className="mt-0.5 text-xs text-slate-600">
               {selectedTest.locked
-                ? "Choose Single Test to unlock only this test, or pick an All Access plan for every test and the full QBank."
+                ? "Choose Single Test to unlock only this test, or pick a PRO plan for every test and the full QBank."
                 : "You already have access to this test."}
             </p>
           </div>
