@@ -16,7 +16,8 @@
     "db:export-sql": "tsx src/scripts/export-sql.ts",
     "db:export-demo": "tsx src/scripts/export-demo-sql.ts",
     "admin:sql": "tsx src/scripts/admin-sql.ts",
-    "seed:demo": "tsx src/scripts/seed-demo.ts"
+    "seed:demo": "tsx src/scripts/seed-demo.ts",
+    "emails:preview": "tsx src/scripts/export-email-templates.ts"
   },
   "engines": {
     "node": ">=20.9"

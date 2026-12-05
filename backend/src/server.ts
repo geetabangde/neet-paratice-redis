@@ -7,6 +7,8 @@ import { isDemoOtpMode, logOtpMode } from "./services/sms.service";
 import { logPaymentMode } from "./services/payu.service";
 import { isDemoPayment } from "./services/student-plan.service";
 import { ensureDbReady } from "./services/db-init.service";
+import { startPlanReminders } from "./services/plan-reminder.service";
+import { startAdminWeeklyDigest } from "./services/admin-digest.service";
 
 // Stop at startup, not at the first login, when JWT_SECRET is missing or weak
 assertAuthConfig();
@@ -39,6 +41,10 @@ async function start() {
   createApp().listen(port, () => {
     console.log(`NEET PG backend listening on http://localhost:${port}`);
   });
+  // The reminders about plans that are about to end (an hourly job; it needs the database and the mail server)
+  startPlanReminders();
+  // Weekly summary email to active admins (sent once per completed week)
+  startAdminWeeklyDigest();
 }
 
 void start();

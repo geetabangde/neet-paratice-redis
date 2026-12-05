@@ -148,3 +148,12 @@ export function NotesIcon(props: IconProps) {
     </svg>
   );
 }
+
+export function AnalyticsIcon(props: IconProps) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M4 19h16" />
+      <path d="M7 16V10M12 16V6M17 16v-4" />
+    </svg>
+  );
+}

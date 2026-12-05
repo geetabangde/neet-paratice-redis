@@ -16,6 +16,7 @@ export const dashboardNav: DashboardNavItem[] = [
   { label: "Custom Module", href: "/dashboard/custom-module", icon: "custom" },
   { label: "Bookmarks", href: "/dashboard/bookmarks", icon: "bookmarks" },
   { label: "Test Series", href: "/dashboard/test-series", icon: "tests" },
+  { label: "Analytics", href: "/dashboard/analytics", icon: "analytics" },
 ];
 
 export const dashboardUser: DashboardUser = {

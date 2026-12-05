@@ -1,7 +1,7 @@
 export type DashboardNavItem = {
   label: string;
   href: string;
-  icon: "qbank" | "custom" | "bookmarks" | "tests";
+  icon: "qbank" | "custom" | "bookmarks" | "tests" | "analytics";
 };
 
 export type DashboardSubject = {

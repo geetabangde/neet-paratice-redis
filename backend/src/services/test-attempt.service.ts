@@ -5,6 +5,8 @@ import { sameOptions } from "./student-practice.service";
 import { listSections, type TestSection } from "./test-section.service";
 import { negativeFor, type NegativeRatio } from "./test.service";
 import { canUseTest, hasPaidPlan, isTestUnlocked, needsPaidPlan, PAID_PLAN_MESSAGE, REVIEW_LOCKED_MESSAGE } from "./student-plan.service";
+import { migrateTestTimeZone } from "./test.service";
+import { formatWallTimeWithZone, normalizeTimeZone, wallTimeToUtcDate } from "../utils/timezone";
 
 // A student takes a test once. The attempt starts when the student presses "Yes" on the start pop-up and the clock
 // runs on the SERVER: the deadline is started_at + the duration of the test, so closing the page or changing the
@@ -185,12 +187,42 @@ async function loadAnswers(attemptId: number): Promise<Record<number, SavedAnswe
   return answers;
 }
 
+function durationOverrideSeconds(): number | null {
+  const raw = Number(process.env.TEST_DURATION_SECONDS?.trim());
+  return Number.isInteger(raw) && raw > 0 ? raw : null;
+}
+
+function secondsLeftOf(row: AttemptRow): number {
+  const override = durationOverrideSeconds();
+  return override !== null ? override - row.elapsed : row.secondsLeft;
+}
+
+function sectionDurationsSeconds(sections: TestSection[], overrideSeconds: number | null): number[] {
+  if (overrideSeconds === null || sections.length === 0) {
+    return sections.map((s) => s.durationMinutes * 60);
+  }
+  const totalMinutes = sections.reduce((sum, s) => sum + Math.max(1, s.durationMinutes), 0);
+  const durations: number[] = [];
+  let remaining = overrideSeconds;
+  for (let i = 0; i < sections.length; i++) {
+    if (i === sections.length - 1) {
+      durations.push(Math.max(1, remaining));
+    } else {
+      const share = Math.max(1, Math.floor((Math.max(1, sections[i].durationMinutes) / totalMinutes) * overrideSeconds));
+      durations.push(share);
+      remaining -= share;
+    }
+  }
+  return durations;
+}
+
 // Which part is running, from the seconds since the student started. Part 1 runs first for its time, then part 2, and so on:
 // the server's clock alone decides, so closing the page or changing the clock of the computer changes nothing.
 export function sectionStates(sections: TestSection[], elapsed: number, finished: boolean): AttemptSection[] {
+  const durations = sectionDurationsSeconds(sections, durationOverrideSeconds());
   let start = 0;
-  return sections.map((section) => {
-    const end = start + section.durationMinutes * 60;
+  return sections.map((section, index) => {
+    const end = start + durations[index];
     let status: AttemptSection["status"] = "upcoming";
     let secondsLeft = 0;
     let startsInSeconds = 0;
@@ -230,7 +262,7 @@ async function grade(row: AttemptRow): Promise<void> {
 async function buildAttempt(initial: AttemptRow): Promise<Attempt> {
   let row = initial;
   // Time ran out while the student was away: close it now
-  if (row.submitted === 0 && row.secondsLeft <= 0) {
+  if (row.submitted === 0 && secondsLeftOf(row) <= 0) {
     await grade(row);
     row = (await findAttemptRow("a.id = ?", [row.id])) ?? row;
   }
@@ -246,7 +278,7 @@ async function buildAttempt(initial: AttemptRow): Promise<Attempt> {
     negativeMarking: negativeFor(Number(row.marksPerQuestion), row.negativeRatio),
     negativeRatio: row.negativeRatio,
     status: finished ? "submitted" : "running",
-    secondsLeft: finished ? 0 : Math.max(0, row.secondsLeft),
+    secondsLeft: finished ? 0 : Math.max(0, secondsLeftOf(row)),
     sections: sectionStates(sections, row.elapsed, finished),
     questions: questions.map((q) => ({ id: q.id, text: q.text, type: q.type, options: { A: q.a, B: q.b, C: q.c, D: q.d }, imageToken: q.imageToken, sectionId: q.sectionId })),
     answers,
@@ -293,10 +325,19 @@ export async function startAttempt(testId: number, studentId: number): Promise<S
     return { ok: true, attempt: await buildAttempt(existing) };
   }
 
-  const [tests] = await pool.query<(RowDataPacket & { status: string; kind: string; started: number })[]>(
-    "SELECT status, kind, (start_at <= NOW()) AS started FROM tests WHERE id = ? LIMIT 1",
-    [testId],
-  );
+  const query = "SELECT status, kind, DATE_FORMAT(start_at, '%Y-%m-%dT%H:%i') AS startAt, time_zone AS timeZone FROM tests WHERE id = ? LIMIT 1";
+  type TestStartRow = RowDataPacket & { status: string; kind: string; startAt: string; timeZone: string };
+  let tests: TestStartRow[];
+  try {
+    [tests] = await pool.query<TestStartRow[]>(query, [testId]);
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "errno" in error && error.errno === 1054) {
+      await migrateTestTimeZone();
+      [tests] = await pool.query<TestStartRow[]>(query, [testId]);
+    } else {
+      throw error;
+    }
+  }
   const test = tests[0];
   if (!test || test.status === "draft") return { ok: false, status: 404, message: "Test not found" };
   // Mini and Subject tests are not free: they need an All Access plan, or this test must have been unlocked on its own.
@@ -304,7 +345,10 @@ export async function startAttempt(testId: number, studentId: number): Promise<S
   if (needsPaidPlan(test.kind) && !(await hasPaidPlan(studentId)) && !(await isTestUnlocked(studentId, testId))) {
     return { ok: false, status: 402, message: PAID_PLAN_MESSAGE };
   }
-  if (test.started !== 1) return { ok: false, status: 409, message: "This test has not started yet." };
+  const timeZone = normalizeTimeZone(test.timeZone);
+  if (Date.now() < wallTimeToUtcDate(test.startAt, timeZone).getTime()) {
+    return { ok: false, status: 409, message: `This test starts on ${formatWallTimeWithZone(test.startAt, timeZone)}.` };
+  }
   if ((await loadQuestions(testId)).length === 0) return { ok: false, status: 409, message: "This test has no questions yet." };
 
   try {
@@ -334,7 +378,7 @@ export async function saveAttemptAnswer(attemptId: number, studentId: number, qu
   const row = await findAttemptRow("a.id = ? AND a.student_id = ?", [attemptId, studentId]);
   if (!row) return { ok: false, status: 404, message: "Attempt not found" };
   if (row.submitted === 1) return { ok: false, status: 409, message: "This test is already submitted." };
-  if (row.secondsLeft <= 0) {
+  if (secondsLeftOf(row) <= 0) {
     await grade(row);
     return { ok: false, status: 409, message: "Time is over. Your test was submitted." };
   }

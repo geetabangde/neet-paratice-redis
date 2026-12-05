@@ -1,5 +1,12 @@
 import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { pool } from "../config/db";
+import {
+  DEFAULT_TEST_TIME_ZONE,
+  normalizeTimeZone,
+  shortTimeZoneLabel,
+  wallTimeToIso,
+  wallTimeToUtcDate,
+} from "../utils/timezone";
 import { CREATE_PAPER_TABLE, countPaperQuestions } from "./test-paper.service";
 import { CREATE_SECTION_TABLE, countSections } from "./test-section.service";
 
@@ -34,15 +41,23 @@ export interface MockTest {
   negativeRatio: NegativeRatio;
   // Marks removed for each wrong answer: worked out from marksPerQuestion and negativeRatio, never typed in
   negativeMarking: number;
-  // YYYY-MM-DDTHH:mm, the same shape as <input type="datetime-local">. No time zone is stored:
-  // it is the clock time the admin typed.
+  // YYYY-MM-DDTHH:mm in the test's own timeZone, plus exact ISO-8601 UTC instants
   startAt: string;
   endAt: string;
+  timeZone: string;
+  timeZoneLabel: string;
+  startAtIso: string;
+  endAtIso: string;
   status: TestStatus;
 }
 
-// What the admin writes. The question count and the negative marks are not written: they are worked out.
-export type MockTestInput = Omit<MockTest, "id" | "questionCount" | "sectionCount" | "negativeMarking">;
+// What the admin writes. The question count, derived ISO instants, and negative marks are worked out by the server.
+export type MockTestInput = Omit<
+  MockTest,
+  "id" | "questionCount" | "sectionCount" | "negativeMarking" | "timeZone" | "timeZoneLabel" | "startAtIso" | "endAtIso"
+> & {
+  timeZone?: string;
+};
 
 interface TestRow extends RowDataPacket {
   id: number;
@@ -55,12 +70,13 @@ interface TestRow extends RowDataPacket {
   negativeRatio: NegativeRatio;
   startAt: string;
   endAt: string;
+  timeZone: string;
   status: TestStatus;
 }
 
 const COLUMNS = `id, title, description, kind, pattern, duration_minutes AS durationMinutes, marks_per_question AS marksPerQuestion,
   negative_ratio AS negativeRatio, DATE_FORMAT(start_at, '%Y-%m-%dT%H:%i') AS startAt,
-  DATE_FORMAT(end_at, '%Y-%m-%dT%H:%i') AS endAt, status`;
+  DATE_FORMAT(end_at, '%Y-%m-%dT%H:%i') AS endAt, time_zone AS timeZone, status`;
 
 // The questions of a test live in their own table (test_series_questions) and are deleted with the test.
 // negative_marking keeps the marks taken off for a wrong answer, filled in from negative_ratio.
@@ -77,6 +93,7 @@ export const CREATE_TEST_TABLES = [
     negative_marking   DECIMAL(6,2) NOT NULL DEFAULT 0,
     start_at           DATETIME NOT NULL,
     end_at             DATETIME NOT NULL,
+    time_zone          VARCHAR(64) NOT NULL DEFAULT 'Asia/Kolkata',
     status             ENUM('draft','published','completed') NOT NULL DEFAULT 'draft',
     created_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at         TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -95,6 +112,7 @@ async function assemble(rows: TestRow[]): Promise<MockTest[]> {
   return rows.map((row) => {
     // DECIMAL columns come back from MySQL as text
     const marksPerQuestion = Number(row.marksPerQuestion);
+    const timeZone = normalizeTimeZone(row.timeZone);
     return {
       id: row.id,
       title: row.title,
@@ -109,6 +127,10 @@ async function assemble(rows: TestRow[]): Promise<MockTest[]> {
       negativeMarking: negativeFor(marksPerQuestion, row.negativeRatio),
       startAt: row.startAt,
       endAt: row.endAt,
+      timeZone,
+      timeZoneLabel: shortTimeZoneLabel(timeZone, wallTimeToUtcDate(row.startAt, timeZone)),
+      startAtIso: wallTimeToIso(row.startAt, timeZone),
+      endAtIso: wallTimeToIso(row.endAt, timeZone),
       status: row.status,
     };
   });
@@ -125,6 +147,7 @@ export async function listTests(): Promise<MockTest[]> {
   } catch (error) {
     if (errno(error) === 1054) {
       await migrateNegativeRatio();
+      await migrateTestTimeZone();
       const [rows] = await pool.query<TestRow[]>(`SELECT ${COLUMNS} FROM tests ORDER BY id DESC`);
       return assemble(rows);
     }
@@ -139,6 +162,7 @@ export async function getTest(id: number): Promise<MockTest | null> {
   } catch (error) {
     if (errno(error) === 1054) {
       await migrateNegativeRatio();
+      await migrateTestTimeZone();
       const [rows] = await pool.query<TestRow[]>(`SELECT ${COLUMNS} FROM tests WHERE id = ? LIMIT 1`, [id]);
       return (await assemble(rows))[0] ?? null;
     }
@@ -150,9 +174,10 @@ export async function getTest(id: number): Promise<MockTest | null> {
 const toSqlDateTime = (value: string) => `${value.replace("T", " ")}:00`;
 
 export async function createTest(input: MockTestInput): Promise<MockTest> {
+  const timeZone = normalizeTimeZone(input.timeZone ?? DEFAULT_TEST_TIME_ZONE);
   const [result] = await pool.query<ResultSetHeader>(
-    `INSERT INTO tests (title, description, kind, pattern, duration_minutes, marks_per_question, negative_ratio, negative_marking, start_at, end_at, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO tests (title, description, kind, pattern, duration_minutes, marks_per_question, negative_ratio, negative_marking, start_at, end_at, time_zone, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       input.title,
       input.description,
@@ -164,6 +189,7 @@ export async function createTest(input: MockTestInput): Promise<MockTest> {
       negativeFor(input.marksPerQuestion, input.negativeRatio),
       toSqlDateTime(input.startAt),
       toSqlDateTime(input.endAt),
+      timeZone,
       input.status,
     ],
   );
@@ -174,9 +200,10 @@ export async function createTest(input: MockTestInput): Promise<MockTest> {
 
 // Writes a complete, already validated test. Returns false when no test has this id.
 export async function replaceTest(id: number, input: MockTestInput): Promise<boolean> {
+  const timeZone = normalizeTimeZone(input.timeZone ?? DEFAULT_TEST_TIME_ZONE);
   const [result] = await pool.query<ResultSetHeader>(
     `UPDATE tests SET title = ?, description = ?, kind = ?, pattern = ?, duration_minutes = ?, marks_per_question = ?, negative_ratio = ?,
-       negative_marking = ?, start_at = ?, end_at = ?, status = ? WHERE id = ?`,
+       negative_marking = ?, start_at = ?, end_at = ?, time_zone = ?, status = ? WHERE id = ?`,
     [
       input.title,
       input.description,
@@ -188,6 +215,7 @@ export async function replaceTest(id: number, input: MockTestInput): Promise<boo
       negativeFor(input.marksPerQuestion, input.negativeRatio),
       toSqlDateTime(input.startAt),
       toSqlDateTime(input.endAt),
+      timeZone,
       input.status,
       id,
     ],
@@ -227,15 +255,29 @@ export async function migrateNegativeRatio(): Promise<boolean> {
   return true;
 }
 
+// Adds time_zone column on existing databases so scheduled tests know which time zone their start/end use.
+export async function migrateTestTimeZone(): Promise<boolean> {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'tests' AND COLUMN_NAME = 'time_zone'",
+  );
+  if (rows.length > 0) return false;
+  await pool.query("ALTER TABLE tests ADD COLUMN time_zone VARCHAR(64) NOT NULL DEFAULT 'Asia/Kolkata' AFTER end_at");
+  return true;
+}
+
 // What a student sees in the Test Series
 export interface StudentTest {
   id: number;
   title: string;
   kind: TestKind;
   pattern: TestPattern;
-  // YYYY-MM-DDTHH:mm
+  // YYYY-MM-DDTHH:mm in timeZone, plus exact ISO-8601 UTC instants for cross-timezone comparisons
   startAt: string;
   endAt: string;
+  timeZone: string;
+  timeZoneLabel: string;
+  startAtIso: string;
+  endAtIso: string;
   questionCount: number;
   durationMinutes: number;
   status: "published" | "completed";
@@ -243,12 +285,32 @@ export interface StudentTest {
 
 // Published and completed tests that have questions. Drafts are never shown to students.
 export async function listStudentTests(): Promise<StudentTest[]> {
-  const [rows] = await pool.query<(RowDataPacket & StudentTest)[]>(
-    `SELECT t.id, t.title, t.kind, t.pattern, DATE_FORMAT(t.start_at, '%Y-%m-%dT%H:%i') AS startAt,
-            DATE_FORMAT(t.end_at, '%Y-%m-%dT%H:%i') AS endAt, t.duration_minutes AS durationMinutes, t.status,
+  const query = `SELECT t.id, t.title, t.kind, t.pattern, DATE_FORMAT(t.start_at, '%Y-%m-%dT%H:%i') AS startAt,
+            DATE_FORMAT(t.end_at, '%Y-%m-%dT%H:%i') AS endAt, t.time_zone AS timeZone, t.duration_minutes AS durationMinutes, t.status,
             (SELECT COUNT(*) FROM test_series_questions q WHERE q.test_id = t.id) AS questionCount
        FROM tests t WHERE t.status IN ('published', 'completed')
-      HAVING questionCount > 0 ORDER BY t.start_at ASC, t.id ASC`,
-  );
-  return rows.map((row) => ({ ...row, questionCount: Number(row.questionCount) }));
+      HAVING questionCount > 0 ORDER BY t.start_at ASC, t.id ASC`;
+  type StudentTestRow = RowDataPacket & Omit<StudentTest, "timeZoneLabel" | "startAtIso" | "endAtIso">;
+  let rows: StudentTestRow[];
+  try {
+    [rows] = await pool.query<StudentTestRow[]>(query);
+  } catch (error) {
+    if (errno(error) === 1054) {
+      await migrateTestTimeZone();
+      [rows] = await pool.query<StudentTestRow[]>(query);
+    } else {
+      throw error;
+    }
+  }
+  return rows.map((row) => {
+    const timeZone = normalizeTimeZone(row.timeZone);
+    return {
+      ...row,
+      questionCount: Number(row.questionCount),
+      timeZone,
+      timeZoneLabel: shortTimeZoneLabel(timeZone, wallTimeToUtcDate(row.startAt, timeZone)),
+      startAtIso: wallTimeToIso(row.startAt, timeZone),
+      endAtIso: wallTimeToIso(row.endAt, timeZone),
+    };
+  });
 }

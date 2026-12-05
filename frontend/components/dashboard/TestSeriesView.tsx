@@ -36,8 +36,12 @@ function academicYear(value: string): string {
   return `${start} - ${String((start + 1) % 100).padStart(2, "0")}`;
 }
 
-// The clock time the admin typed is compared with the clock of this computer
-function toTime(value: string): number {
+// Compares against the exact UTC instant when the server provides it, falling back to browser local clock.
+function toTime(value: string, iso?: string): number {
+  if (iso) {
+    const parsed = Date.parse(iso);
+    if (!Number.isNaN(parsed)) return parsed;
+  }
   const { year, month, day, time } = parts(value);
   const [hour, minute] = time.split(":").map(Number);
   return new Date(year, month - 1, day, hour, minute).getTime();
@@ -167,8 +171,9 @@ function TestSeriesList({ tests, singleTestPrice }: { tests: SeriesTest[]; singl
             {visible.map((test) => {
               const start = parts(test.startAt);
               const end = parts(test.endAt);
-              const upcoming = toTime(test.startAt) > now;
-              const ended = test.status === "completed" || toTime(test.endAt) < now;
+              const tzSuffix = test.timeZoneLabel ? ` ${test.timeZoneLabel}` : "";
+              const upcoming = toTime(test.startAt, test.startAtIso) > now;
+              const ended = test.status === "completed" || toTime(test.endAt, test.endAtIso) < now;
               const locked = test.locked;
               return (
                 <li key={test.id} className="flex flex-wrap items-center gap-3 rounded-xl bg-white p-3 sm:flex-nowrap sm:gap-4">
@@ -181,10 +186,10 @@ function TestSeriesList({ tests, singleTestPrice }: { tests: SeriesTest[]; singl
                     <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-black/80">
                       <span>
                         {ended
-                          ? `Ended on ${end.day} ${end.monthName}`
+                          ? `Ended on ${end.day} ${end.monthName}${tzSuffix}`
                           : upcoming
-                            ? `Starts on ${start.day} ${start.monthName}, ${start.time}`
-                            : `Open until ${end.day} ${end.monthName}, ${end.time}`}
+                            ? `Starts on ${start.day} ${start.monthName}, ${start.time}${tzSuffix}`
+                            : `Open until ${end.day} ${end.monthName}, ${end.time}${tzSuffix}`}
                       </span>
                       <span className="flex items-center gap-1">
                         <DocIcon className="h-3.5 w-3.5" />
@@ -208,6 +213,11 @@ function TestSeriesList({ tests, singleTestPrice }: { tests: SeriesTest[]; singl
                         </Link>
                         <span className="text-[10px] text-slate-500">Not free</span>
                       </>
+                    ) : test.attempted ? (
+                      <Link href={`/dashboard/test-series/attempt?id=${test.id}`} className={startClass}>
+                        Review
+                        <ArrowRightIcon className="h-4 w-4" />
+                      </Link>
                     ) : upcoming ? (
                       <span className="rounded-md bg-accent-soft px-5 py-2 text-xs font-medium">Coming soon</span>
                     ) : (

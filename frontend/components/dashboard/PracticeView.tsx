@@ -25,6 +25,7 @@ type PracticeViewProps = {
   title: string;
   questions: PracticeQuestion[];
   durationMinutes?: number;
+  durationSeconds?: number;
   // Sends the answer to the server, which marks it and saves it
   submit: SubmitAnswer;
   // regular: each answer is marked at once, with its explanation. exam: the choices are only kept until the student submits the
@@ -43,8 +44,10 @@ const roundButtonClass =
 // Practice: one question at a time. A single-answer question is marked the moment an option is picked.
 // A multiple-answer question lets the student pick several options and then press "Check answer".
 // The right answer and the explanation come from the server only after the answer was sent.
-export default function PracticeView({ title, questions, durationMinutes, submit, mode = "regular", reveal, toggleBookmark }: PracticeViewProps) {
+export default function PracticeView({ title, questions, durationMinutes, durationSeconds, submit, mode = "regular", reveal, toggleBookmark }: PracticeViewProps) {
   const [index, setIndex] = useState(0);
+  const [attemptKey, setAttemptKey] = useState(0);
+  const countdownSeconds = durationSeconds ?? (durationMinutes ? durationMinutes * 60 : undefined);
   // Options picked but not sent yet (multiple-answer questions), by question id
   const [draft, setDraft] = useState<Record<number, Letter[]>>({});
   const [answered, setAnswered] = useState<Record<number, Answered>>({});
@@ -178,6 +181,7 @@ export default function PracticeView({ title, questions, durationMinutes, submit
     setError(null);
     setIndex(0);
     setResultOpen(false);
+    setAttemptKey((k) => k + 1);
   }
 
   return (
@@ -193,7 +197,12 @@ export default function PracticeView({ title, questions, durationMinutes, submit
                 <span className="text-accent-dark">Exam Mode</span>
               </>
             ) : null}
-            {durationMinutes ? (
+            {durationSeconds ? (
+              <>
+                <span>·</span>
+                <span className="text-slate-700">{durationSeconds} sec</span>
+              </>
+            ) : durationMinutes ? (
               <>
                 <span>·</span>
                 <span className="text-slate-700">{durationMinutes} min</span>
@@ -204,11 +213,11 @@ export default function PracticeView({ title, questions, durationMinutes, submit
         <div className="flex items-center gap-3">
           {reviewing ? (
             <div className="rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold">Review</div>
-          ) : durationMinutes ? (
+          ) : countdownSeconds ? (
             <div className="flex items-center gap-2 rounded-full border border-accent/40 bg-accent/5 px-4 py-2 text-xs font-semibold text-accent-dark" title="Time remaining for this topic">
               <ClockIcon className="h-4 w-4" />
               <span>Time Left: </span>
-              <Countdown secondsLeft={durationMinutes * 60} onEnd={() => setResultOpen(true)} />
+              <Countdown key={attemptKey} secondsLeft={countdownSeconds} onEnd={() => setResultOpen(true)} />
             </div>
           ) : (
             <div className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-medium">

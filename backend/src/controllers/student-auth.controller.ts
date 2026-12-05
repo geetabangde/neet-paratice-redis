@@ -14,6 +14,7 @@ import {
   signStudentToken,
   toSafeStudent,
 } from "../services/student.service";
+import { sendWelcomeEmail } from "../services/student-email.service";
 import {
   changeStudentPassword,
   checkStudentPassword,
@@ -164,6 +165,10 @@ export async function signupVerify(req: Request, res: Response): Promise<void> {
     const student = await createStudent(details.value);
     await markLoggedIn(student.id);
     signedIn(res, student, "Account created", 201);
+    // The welcome email goes out after the answer, and a failure only goes to the log: it must never undo or delay a signup
+    sendWelcomeEmail(student).catch((error: unknown) => {
+      console.error("Welcome email failed:", error instanceof Error ? error.message : error);
+    });
   } catch (error) {
     if (isDuplicateStudent(error)) {
       res.status(409).json({ success: false, message: "This mobile number or email is already registered. Please log in." });

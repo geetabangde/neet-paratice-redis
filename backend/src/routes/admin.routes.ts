@@ -1,7 +1,8 @@
 import { Router } from "express";
-import { adminLogoutAll, changePasswordHandler, getAdminProfile, updateAdminProfileHandler } from "../controllers/auth.controller";
-import { getAnalyticsHandler } from "../controllers/analytics.controller";
+import { adminLogoutAll, changePasswordHandler, createAdminHandler, getAdminProfile, listAdminsHandler, updateAdminProfileHandler } from "../controllers/auth.controller";
+import { getAnalyticsHandler, getDashboardHandler } from "../controllers/analytics.controller";
 import { uploadImageHandler } from "../controllers/image.controller";
+import { listPaymentsHandler } from "../controllers/payment-admin.controller";
 import { listResultsHandler } from "../controllers/result.controller";
 import { moduleRouter } from "./module.routes";
 import { studentAdminRouter } from "./student-admin.routes";
@@ -24,6 +25,9 @@ adminRouter.patch("/profile", adminChangePasswordLimiter, updateAdminProfileHand
 adminRouter.post("/change-password", adminChangePasswordLimiter, changePasswordHandler);
 // Ends every sign-in of this admin, this one included
 adminRouter.post("/logout-all", adminLogoutAll);
+// View admins and invite a new admin (emails them a set-password link)
+adminRouter.get("/admins", listAdminsHandler);
+adminRouter.post("/admins", createAdminHandler);
 adminRouter.use("/subjects", subjectRouter);
 adminRouter.use("/modules", moduleRouter);
 adminRouter.use("/topics", topicRouter);
@@ -32,5 +36,7 @@ adminRouter.use("/tests", testRouter);
 adminRouter.use("/plans", planRouter);
 adminRouter.use("/students", studentAdminRouter);
 adminRouter.get("/results", listResultsHandler);
+adminRouter.get("/payments", listPaymentsHandler);
 adminRouter.post("/images", uploadImageHandler);
 adminRouter.get("/analytics", getAnalyticsHandler);
+adminRouter.get("/dashboard", getDashboardHandler);

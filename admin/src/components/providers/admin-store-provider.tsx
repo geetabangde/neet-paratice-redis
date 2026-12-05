@@ -2,9 +2,9 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { notificationsData } from "@/data/notifications";
-import { paymentsData } from "@/data/payments";
 import { useCollection, type Collection } from "@/hooks/use-collection";
 import { fetchModules } from "@/lib/modules-api";
+import { fetchPayments } from "@/lib/payments-api";
 import { fetchPlans } from "@/lib/plans-api";
 import { fetchQuestionCounts } from "@/lib/questions-api";
 import { fetchResults } from "@/lib/results-api";
@@ -77,11 +77,12 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   const plans = useCollection<Plan>([]);
   const { setItems: setPlans } = plans;
   const [results, setResults] = useState<TestResult[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
 
   useEffect(() => {
     let cancelled = false;
     async function load() {
-      const [result, modulesResult, topicsResult, countsResult, testsResult, plansResult, studentsResult, resultsResult] = await Promise.all([
+      const [result, modulesResult, topicsResult, countsResult, testsResult, plansResult, studentsResult, resultsResult, paymentsResult] = await Promise.all([
         fetchSubjects(),
         fetchModules(),
         fetchTopics(),
@@ -90,9 +91,10 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
         fetchPlans(),
         fetchStudents(),
         fetchResults(),
+        fetchPayments(),
       ]);
       if (cancelled) return;
-      if (result.ok && modulesResult.ok && topicsResult.ok && countsResult.ok && testsResult.ok && plansResult.ok && studentsResult.ok && resultsResult.ok) {
+      if (result.ok && modulesResult.ok && topicsResult.ok && countsResult.ok && testsResult.ok && plansResult.ok && studentsResult.ok && resultsResult.ok && paymentsResult.ok) {
         setSubjects(result.data);
         setModules(modulesResult.data);
         setTopics(topicsResult.data);
@@ -101,6 +103,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
         setPlans(plansResult.data);
         setStudents(studentsResult.data);
         setResults(resultsResult.data);
+        setPayments(paymentsResult.data);
         setContentStatus("ready");
       } else {
         setContentStatus("error");
@@ -164,7 +167,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
     plans,
     notifications,
     results,
-    payments: paymentsData,
+    payments,
     removeSubject,
     removeModule,
     removeTopic,

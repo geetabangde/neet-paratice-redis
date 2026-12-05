@@ -28,6 +28,7 @@ export interface PracticeTopic {
   subjectName: string;
   subjectSlug: string;
   durationMinutes: number;
+  durationSeconds?: number;
 }
 
 export interface AnswerFeedback {
@@ -87,6 +88,8 @@ export async function getPracticeTopic(topicId: number): Promise<PracticeTopic |
     [topicId],
   );
   const row = rows[0];
+  const rawOverride = Number(process.env.TEST_DURATION_SECONDS?.trim());
+  const durationSeconds = Number.isInteger(rawOverride) && rawOverride > 0 ? rawOverride : undefined;
   return row
     ? {
         id: row.id,
@@ -95,6 +98,7 @@ export async function getPracticeTopic(topicId: number): Promise<PracticeTopic |
         subjectName: row.subjectName,
         subjectSlug: slugify(row.subjectName),
         durationMinutes: Number(row.durationMinutes ?? 15),
+        ...(durationSeconds !== undefined ? { durationSeconds } : {}),
       }
     : null;
 }

@@ -25,7 +25,7 @@ export const STARTER_PLANS: PlanInput[] = [
   },
   {
     name: "Single Test",
-    price: 29,
+    price: 1,
     durationMonths: 0,
     kind: "single_test",
     status: "active",

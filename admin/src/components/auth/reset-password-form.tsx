@@ -88,7 +88,7 @@ export function ResetPasswordForm() {
         label="New password"
         autoComplete="new-password"
         placeholder="Choose a new password"
-        hint="At least 8 characters, with a letter and a number. Not a common password."
+        hint="At least 8 characters. Not a common password."
         value={password}
         onChange={(event) => setPassword(event.target.value)}
         error={errors.password}

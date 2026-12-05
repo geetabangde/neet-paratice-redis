@@ -154,7 +154,7 @@ export const faqs: FaqItem[] = [
   {
     question: "What is the refund policy?",
     answer:
-      "Refund terms are listed on the Terms of Use page. Talk to our team if you have questions before enrolling.",
+      "Refund terms are listed on our Refund Policy and Terms of Use pages. Contact info@hn.askinnovations-dev.com if you have questions before enrolling.",
   },
 ];
 
@@ -179,8 +179,9 @@ export const footerColumns: FooterColumn[] = [
     title: "Company",
     links: [
       { label: "About Us", href: "#top" },
-      { label: "Terms of Use", href: "#top" },
-      { label: "Privacy Policy", href: "#top" },
+      { label: "Terms of Use", href: "/terms" },
+      { label: "Privacy Policy", href: "/privacy" },
+      { label: "Refund Policy", href: "/refund" },
     ],
   },
 ];

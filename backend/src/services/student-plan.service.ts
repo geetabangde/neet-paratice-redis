@@ -1,5 +1,6 @@
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { pool } from "../config/db";
+import { sendPlanActivatedEmail, sendTestUnlockedEmail } from "./student-email.service";
 
 // Grand tests are open to everyone. These kinds of test need a paid plan.
 const PAID_KINDS = ["mini", "subject"] as const;
@@ -47,19 +48,30 @@ export function testAccessSql(studentId: string, kind: string, testId: string): 
 // One row for each plan a student bought. The Analytics screen counts revenue from here.
 export const CREATE_PURCHASE_TABLES = [
   `CREATE TABLE IF NOT EXISTS plan_purchases (
-    id         INT UNSIGNED NOT NULL AUTO_INCREMENT,
-    student_id INT UNSIGNED NOT NULL,
-    plan_id    INT UNSIGNED NULL,
-    source_test_id INT UNSIGNED NULL,
-    months     SMALLINT UNSIGNED NOT NULL,
+    id               INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    student_id       INT UNSIGNED NOT NULL,
+    plan_id          INT UNSIGNED NULL,
+    payment_order_id INT UNSIGNED NULL,
+    source_test_id   INT UNSIGNED NULL,
+    months           SMALLINT UNSIGNED NOT NULL,
     -- Whole rupees paid
-    amount     INT UNSIGNED NOT NULL DEFAULT 0,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    amount           INT UNSIGNED NOT NULL DEFAULT 0,
+    created_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     KEY idx_plan_purchases_created (created_at),
     KEY idx_plan_purchases_student (student_id),
     CONSTRAINT fk_plan_purchases_student FOREIGN KEY (student_id) REFERENCES students (id) ON DELETE CASCADE,
     CONSTRAINT fk_plan_purchases_plan FOREIGN KEY (plan_id) REFERENCES plans (id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  // "Plan expiring soon" and "Plan expired + renew" emails already sent: one row per student, end date and stage (7 = within 7 days, 3 = within 3 days, 0 = expired).
+  // The row is written before the email is sent, so a reminder can never go out twice.
+  `CREATE TABLE IF NOT EXISTS plan_reminders (
+    student_id INT UNSIGNED NOT NULL,
+    expires_on DATE NOT NULL,
+    stage      TINYINT UNSIGNED NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (student_id, expires_on, stage),
+    CONSTRAINT fk_plan_reminders_student FOREIGN KEY (student_id) REFERENCES students (id) ON DELETE CASCADE
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
   // The tests a student unlocked one by one with the single-test plan. Each unlock is also a row in plan_purchases (months 0).
   `CREATE TABLE IF NOT EXISTS test_unlocks (
@@ -86,6 +98,7 @@ export const CREATE_PURCHASE_TABLES = [
     -- Whole rupees the student is asked to pay
     amount          INT UNSIGNED NOT NULL,
     status          ENUM('created','success','failed') NOT NULL DEFAULT 'created',
+    payment_method  VARCHAR(24) NOT NULL DEFAULT '',
     -- The id PayU gives the payment (mihpayid)
     gateway_id      VARCHAR(40) NULL,
     -- What the gateway said when it failed, or a note
@@ -93,6 +106,8 @@ export const CREATE_PURCHASE_TABLES = [
     created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     paid_at         DATETIME NULL,
+    -- When the student was told that PayU holds the payment as pending (once per order)
+    pending_notified_at DATETIME NULL,
     PRIMARY KEY (id),
     UNIQUE KEY uq_payment_orders_txnid (txnid),
     KEY idx_payment_orders_student (student_id),
@@ -179,6 +194,35 @@ export async function migratePlanSourceTest(): Promise<number> {
   return changed;
 }
 
+// Adds the column that remembers the "payment pending" email to an older database. Safe to run again.
+export async function migratePaymentOrderMail(): Promise<number> {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'payment_orders' AND COLUMN_NAME = 'pending_notified_at'",
+  );
+  if (rows.length > 0) return 0;
+  await pool.query("ALTER TABLE payment_orders ADD COLUMN pending_notified_at DATETIME NULL AFTER paid_at");
+  return 1;
+}
+
+// Adds payment_order_id to plan_purchases and payment_method to payment_orders so admin payments list stays exact without double counting.
+export async function migratePaymentTracking(): Promise<number> {
+  let changed = 0;
+  const targets: [string, string, string][] = [
+    ["plan_purchases", "payment_order_id", "INT UNSIGNED NULL AFTER plan_id"],
+    ["payment_orders", "payment_method", "VARCHAR(24) NOT NULL DEFAULT '' AFTER status"],
+  ];
+  for (const [table, column, definition] of targets) {
+    const [rows] = await pool.query<RowDataPacket[]>(
+      "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?",
+      [table, column],
+    );
+    if (rows.length > 0) continue;
+    await pool.query(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    changed += 1;
+  }
+  return changed;
+}
+
 // How a student pays, set by PAYMENT_MODE:
 //   demo   no money is taken and the plan is activated straight away, so the whole flow can be tried (testing only)
 //   payu   the student pays on the PayU page and the plan is activated when PayU confirms the payment (see payu.service.ts)
@@ -231,7 +275,14 @@ export async function applyPlanPurchase(
   months: number,
   paid: number,
   sourceTestId: number | null = null,
-): Promise<void> {
+  paymentOrderId: number | null = null,
+): Promise<{ renewed: boolean }> {
+  // Buying the plan the student has, while it still runs, makes it longer ("renewed"); any other plan starts now
+  const [before] = await connection.query<(RowDataPacket & { same: number })[]>(
+    "SELECT (plan_id = ? AND plan_expires_at > NOW()) AS same FROM students WHERE id = ? LIMIT 1",
+    [planId, studentId],
+  );
+  const renewed = Number(before[0]?.same) === 1;
   // plan_expires_at is set before plan_id on purpose: MySQL reads plan_id as it was before this update
   await connection.query(
     `UPDATE students
@@ -241,13 +292,11 @@ export async function applyPlanPurchase(
       WHERE id = ?`,
     [planId, months, planId, sourceTestId, studentId],
   );
-  await connection.query("INSERT INTO plan_purchases (student_id, plan_id, source_test_id, months, amount) VALUES (?, ?, ?, ?, ?)", [
-    studentId,
-    planId,
-    sourceTestId,
-    months,
-    paid,
-  ]);
+  await connection.query(
+    "INSERT INTO plan_purchases (student_id, plan_id, payment_order_id, source_test_id, months, amount) VALUES (?, ?, ?, ?, ?, ?)",
+    [studentId, planId, paymentOrderId, sourceTestId, months, paid],
+  );
+  return { renewed };
 }
 
 export async function activatePlan(studentId: number, planName: string, rawTestId?: unknown): Promise<PurchaseOutcome> {
@@ -256,9 +305,10 @@ export async function activatePlan(studentId: number, planName: string, rawTestI
   const sourceTestId = await resolveSourceTestId(rawTestId);
   // The plan change and the purchase record go in together: a failure between them must not give a plan with no record (or the reverse)
   const connection = await pool.getConnection();
+  let renewed = false;
   try {
     await connection.beginTransaction();
-    await applyPlanPurchase(connection, studentId, found.plan.id, found.plan.months, found.plan.price, sourceTestId);
+    ({ renewed } = await applyPlanPurchase(connection, studentId, found.plan.id, found.plan.months, found.plan.price, sourceTestId));
     await connection.commit();
   } catch (error) {
     await connection.rollback();
@@ -268,6 +318,10 @@ export async function activatePlan(studentId: number, planName: string, rawTestI
   }
   const current = await getStudentPlan(studentId);
   if (!current) return { ok: false, status: 500, message: "Something went wrong" };
+  // (the demo purchase: no money, so no receipt, but the student is told that the plan has started)
+  sendPlanActivatedEmail(studentId, renewed ? "extended" : "started").catch((error: unknown) => {
+    console.error("Plan activated email failed:", error instanceof Error ? error.message : error);
+  });
   return { ok: true, plan: current };
 }
 
@@ -340,10 +394,23 @@ export async function checkUnlockable(studentId: number, testId: number): Promis
 
 // Writes the unlock and its purchase record on the connection of the caller. If the test was unlocked already (two taps, or
 // two payments) the record of the payment is still kept: the money was taken.
-export async function applyTestUnlock(connection: PoolConnection, studentId: number, testId: number, planId: number | null, paid: number): Promise<void> {
+export async function applyTestUnlock(
+  connection: PoolConnection,
+  studentId: number,
+  testId: number,
+  planId: number | null,
+  paid: number,
+  paymentOrderId: number | null = null,
+): Promise<void> {
   await connection.query("INSERT IGNORE INTO test_unlocks (student_id, test_id, amount) VALUES (?, ?, ?)", [studentId, testId, paid]);
   // months 0 = not a time-based plan. The Analytics screen counts the revenue from this table.
-  await connection.query("INSERT INTO plan_purchases (student_id, plan_id, months, amount) VALUES (?, ?, 0, ?)", [studentId, planId, paid]);
+  await connection.query("INSERT INTO plan_purchases (student_id, plan_id, payment_order_id, source_test_id, months, amount) VALUES (?, ?, ?, ?, 0, ?)", [
+    studentId,
+    planId,
+    paymentOrderId,
+    testId,
+    paid,
+  ]);
 }
 
 // Unlocks one test for the student. Payment is in demo mode (no money is taken), like the other plans.
@@ -359,7 +426,12 @@ export async function unlockTest(studentId: number, testId: number): Promise<Unl
     await connection.beginTransaction();
     await connection.query("INSERT INTO test_unlocks (student_id, test_id, amount) VALUES (?, ?, ?)", [studentId, testId, plan.price]);
     // months 0 = not a time-based plan. The Analytics screen counts the revenue from this table.
-    await connection.query("INSERT INTO plan_purchases (student_id, plan_id, months, amount) VALUES (?, ?, 0, ?)", [studentId, plan.id, plan.price]);
+    await connection.query("INSERT INTO plan_purchases (student_id, plan_id, source_test_id, months, amount) VALUES (?, ?, ?, 0, ?)", [
+      studentId,
+      plan.id,
+      testId,
+      plan.price,
+    ]);
     await connection.commit();
   } catch (error) {
     await connection.rollback();
@@ -369,5 +441,8 @@ export async function unlockTest(studentId: number, testId: number): Promise<Unl
   } finally {
     connection.release();
   }
+  sendTestUnlockedEmail(studentId, testId).catch((error: unknown) => {
+    console.error("Test unlocked email failed:", error instanceof Error ? error.message : error);
+  });
   return { ok: true, price: plan.price, alreadyUnlocked: false };
 }

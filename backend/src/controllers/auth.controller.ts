@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { changeAdminPassword, finishPasswordReset, startPasswordReset } from "../services/admin-password.service";
 import { updateAdminProfile } from "../services/admin-profile.service";
+import { createAdminAccount, listAdmins } from "../services/admin-team.service";
 import {
   clearRefreshCookie,
   createSession,
@@ -115,7 +116,7 @@ export async function adminResetPassword(req: Request, res: Response): Promise<v
     return;
   }
   try {
-    const outcome = await finishPasswordReset(token.trim(), password);
+    const outcome = await finishPasswordReset(token.trim(), password, metaOf(req));
     if (!outcome.ok) res.status(outcome.status).json({ success: false, message: outcome.message });
     else res.json({ success: true, message: "Your password was changed. Sign in with the new password." });
   } catch (error) {
@@ -134,7 +135,13 @@ export async function changePasswordHandler(req: Request, res: Response): Promis
     return;
   }
   try {
-    const outcome = await changeAdminPassword((res.locals.admin as { id: number }).id, (res.locals as { sessionId: number }).sessionId, currentPassword, newPassword);
+    const outcome = await changeAdminPassword(
+      (res.locals.admin as { id: number }).id,
+      (res.locals as { sessionId: number }).sessionId,
+      currentPassword,
+      newPassword,
+      metaOf(req),
+    );
     if (!outcome.ok) res.status(outcome.status).json({ success: false, message: outcome.message });
     else res.json({ success: true, message: "Your password was changed.", data: { token: outcome.token } });
   } catch (error) {
@@ -203,6 +210,36 @@ export async function adminLogoutAll(req: Request, res: Response): Promise<void>
     res.json({ success: true, message: "Signed out everywhere" });
   } catch (error) {
     console.error("Admin logout everywhere failed:", error);
+    res.status(500).json({ success: false, message: "Something went wrong" });
+  }
+}
+
+// GET /api/admin/admins   (behind requireAdmin)
+export async function listAdminsHandler(_req: Request, res: Response): Promise<void> {
+  try {
+    res.json({ success: true, message: "Admins", data: { admins: await listAdmins() } });
+  } catch (error) {
+    console.error("List admins failed:", error);
+    res.status(500).json({ success: false, message: "Something went wrong" });
+  }
+}
+
+// POST /api/admin/admins   body: { name, email }   (behind requireAdmin)
+// Creates a new admin and emails them a 24-hour link to set their password.
+export async function createAdminHandler(req: Request, res: Response): Promise<void> {
+  const name = textField(req.body, "name");
+  const email = textField(req.body, "email");
+  if (name === undefined || email === undefined) {
+    res.status(400).json({ success: false, message: "Name and email are required." });
+    return;
+  }
+  try {
+    const actor = await findAdminById((res.locals.admin as { id: number }).id);
+    const outcome = await createAdminAccount({ name, email, addedBy: actor?.name ?? "Admin" });
+    if (!outcome.ok) res.status(outcome.status).json({ success: false, message: outcome.message });
+    else res.status(201).json({ success: true, message: "Admin added", data: { admin: outcome.admin } });
+  } catch (error) {
+    console.error("Create admin failed:", error);
     res.status(500).json({ success: false, message: "Something went wrong" });
   }
 }

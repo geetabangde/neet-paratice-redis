@@ -177,7 +177,13 @@ export default function SignupForm() {
                       aria-describedby={fieldState.error ? "signup-terms-error" : undefined}
                       className="mt-0.5 h-4 w-4 accent-accent"
                     />
-                    I agree to be contacted by call, SMS, email or WhatsApp and accept the Terms of Use.
+                    <span>
+                      I agree to be contacted by call, SMS, email or WhatsApp and accept the{" "}
+                      <Link href="/terms" className="font-semibold text-accent-dark underline">
+                        Terms of Use
+                      </Link>
+                      .
+                    </span>
                   </label>
                   {fieldState.error ? (
                     <p id="signup-terms-error" className="mt-1 text-xs text-rose-600">

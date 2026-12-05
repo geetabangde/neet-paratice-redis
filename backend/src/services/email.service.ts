@@ -42,8 +42,14 @@ function fromAddress(): string {
   return process.env.MAIL_FROM?.trim() || process.env.SMTP_USER?.trim() || "no-reply@localhost";
 }
 
-export async function sendMail(message: MailMessage): Promise<void> {
+// description: for an email about a student (the welcome email). Without SMTP_HOST the log then says only what was not sent,
+// not who it was for and not what it said (the log of a server is not the place for a student's name and address).
+export async function sendMail(message: MailMessage, options: { description?: string } = {}): Promise<void> {
   if (!isEmailConfigured()) {
+    if (options.description) {
+      console.log(`Email is not set up (SMTP_HOST is empty), so the ${options.description} was not sent.`);
+      return;
+    }
     console.log(
       `Email is not set up (SMTP_HOST is empty), so nothing was sent. The message was:\n  To: ${message.to}\n  Subject: ${message.subject}\n${message.text
         .split("\n")

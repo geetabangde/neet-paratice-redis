@@ -1,4 +1,5 @@
 import type { ResultSetHeader, RowDataPacket } from "mysql2";
+import { sendPlanActivatedEmail } from "./student-email.service";
 import { pool } from "../config/db";
 import type { Exam, StudentStatus } from "../types/student.types";
 
@@ -79,5 +80,19 @@ export async function updateAdminStudent(id: number, patch: AdminStudentPatch): 
     "UPDATE students SET name = ?, mobile = ?, email = ?, exam = ?, status = ?, plan_id = ?, plan_expires_at = ? WHERE id = ?",
     [next.name, next.mobile, next.email, next.exam, next.status, next.planId, expires, id],
   );
+
+  // A student whose plan an admin starts (another plan) or makes longer (a later end date) is told, like a student who paid.
+  // Taking a plan away, shortening it, or changing something else sends nothing. Only a plan that is still running gets an email.
+  const sameExpiry = (current.planExpiresAt ?? null) === (next.planExpiresAt ?? null);
+  if (next.planId !== null && (current.planId !== next.planId || !sameExpiry)) {
+    const started = current.planId !== next.planId;
+    // No end date counts as the latest of all
+    const longer = next.planExpiresAt === null || (current.planExpiresAt !== null && next.planExpiresAt > current.planExpiresAt);
+    if (started || longer) {
+      sendPlanActivatedEmail(id, started ? "started" : "extended").catch((error: unknown) => {
+        console.error("Plan activated email failed:", error instanceof Error ? error.message : error);
+      });
+    }
+  }
   return getAdminStudent(id);
 }

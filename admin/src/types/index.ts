@@ -140,9 +140,11 @@ export interface MockTest {
   negativeRatio: NegativeRatio;
   // Marks removed for each wrong answer: worked out by the server from the marks and the ratio
   negativeMarking: number;
-  // YYYY-MM-DDTHH:mm
+  // YYYY-MM-DDTHH:mm in timeZone, plus short label (e.g. IST)
   startAt: string;
   endAt: string;
+  timeZone?: string;
+  timeZoneLabel?: string;
   status: TestStatus;
 }
 
@@ -178,19 +180,25 @@ export interface Plan {
   status: ActiveStatus;
 }
 
-export type PaymentMethod = "upi" | "card" | "netbanking" | "wallet";
-export type PaymentStatus = "success" | "pending" | "failed" | "refunded";
+export type PaymentMethod = "upi" | "card" | "netbanking" | "wallet" | "payu" | "demo";
+export type PaymentStatus = "success" | "pending" | "failed";
 
 export interface Payment {
   id: string;
   studentId: string;
+  studentName?: string;
+  studentEmail?: string;
   planId: string;
+  planName?: string;
+  testId?: string | null;
+  testTitle?: string | null;
   amount: number;
   method: PaymentMethod;
   // YYYY-MM-DD
   paidAt: string;
   status: PaymentStatus;
   gatewayRef: string;
+  gatewayMessage?: string;
 }
 
 // ---- Notifications ----------------------------------------------------------------------

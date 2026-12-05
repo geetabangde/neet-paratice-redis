@@ -33,32 +33,36 @@ export function TopStudents() {
   return (
     <Card className="flex h-full flex-col">
       <CardHeader title="Top performing students" description="Average accuracy, at least two tests" />
-      <ol className="flex-1 space-y-1 px-5 pb-5 pt-3">
-        {ranking.map((entry, index) => {
-          const student = studentById.get(entry.studentId);
-          return (
-            <li key={entry.studentId} className="flex items-center gap-3 rounded-xl px-2 py-2.5 hover:bg-slate-50">
-              <span
-                className={cn(
-                  "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
-                  medals[index] ?? "bg-slate-50 text-slate-500",
-                )}
-              >
-                {index === 0 ? <Trophy className="h-3.5 w-3.5" aria-hidden="true" /> : index + 1}
-                <span className="sr-only">Rank {index + 1}</span>
-              </span>
-              <Avatar name={student?.name ?? "?"} size="sm" />
-              <div className="min-w-0 flex-1">
-                <Link href={`/students/${entry.studentId}`} className="block truncate text-sm font-medium text-slate-900 hover:text-indigo-700">
-                  {student?.name ?? "Unknown student"}
-                </Link>
-                <p className="text-xs text-slate-500">{entry.tests} tests</p>
-              </div>
-              <p className="text-sm font-semibold text-slate-900">{entry.average}%</p>
-            </li>
-          );
-        })}
-      </ol>
+      {ranking.length === 0 ? (
+        <p className="px-5 pb-6 pt-3 text-sm text-slate-500">Need students with at least two completed tests.</p>
+      ) : (
+        <ol className="flex-1 space-y-1 px-5 pb-5 pt-3">
+          {ranking.map((entry, index) => {
+            const student = studentById.get(entry.studentId);
+            return (
+              <li key={entry.studentId} className="flex items-center gap-3 rounded-xl px-2 py-2.5 hover:bg-slate-50">
+                <span
+                  className={cn(
+                    "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
+                    medals[index] ?? "bg-slate-50 text-slate-500",
+                  )}
+                >
+                  {index === 0 ? <Trophy className="h-3.5 w-3.5" aria-hidden="true" /> : index + 1}
+                  <span className="sr-only">Rank {index + 1}</span>
+                </span>
+                <Avatar name={student?.name ?? "?"} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <Link href={`/students/${entry.studentId}`} className="block truncate text-sm font-medium text-slate-900 hover:text-indigo-700">
+                    {student?.name ?? "Unknown student"}
+                  </Link>
+                  <p className="text-xs text-slate-500">{entry.tests} tests</p>
+                </div>
+                <p className="text-sm font-semibold text-slate-900">{entry.average}%</p>
+              </li>
+            );
+          })}
+        </ol>
+      )}
     </Card>
   );
 }

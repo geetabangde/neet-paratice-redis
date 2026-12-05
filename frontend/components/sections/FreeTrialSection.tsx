@@ -1,15 +1,19 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, type SubmitEvent } from "react";
+import { useOtpNotice } from "@/components/auth/useOtpNotice";
 import { CheckIcon } from "@/components/ui/Icons";
-import { examOptions, trialPerks } from "@/data/landing";
+import { trialPerks } from "@/data/landing";
+import { OTP_LENGTH } from "@/lib/schemas/fields";
+import { requestSignupOtp, saveToken, verifySignup } from "@/lib/studentAuth";
 import { isValidEmail, isValidMobile } from "@/lib/validation";
 
-type Exam = (typeof examOptions)[number];
 type FieldName = "name" | "mobile" | "email";
-type FormErrors = Partial<Record<FieldName, string>>;
+type FormErrors = Partial<Record<FieldName | "otp", string>>;
 
-function validate(values: Record<FieldName, string>): FormErrors {
+function validateDetails(values: Record<FieldName, string>): FormErrors {
   const errors: FormErrors = {};
   if (!values.name.trim()) errors.name = "Please enter your full name.";
   if (!isValidMobile(values.mobile)) {
@@ -25,30 +29,92 @@ const inputClass =
   "mt-2 h-11 w-full rounded-lg border bg-white/15 px-3 text-xs text-white placeholder:text-white/50 focus:outline-2 focus:outline-accent";
 
 export default function FreeTrialSection() {
-  const [exam, setExam] = useState<Exam>("NEET PG");
+  const router = useRouter();
   const [values, setValues] = useState<Record<FieldName, string>>({
     name: "",
     mobile: "",
     email: "",
   });
+  const [otp, setOtp] = useState("");
+  const [otpStep, setOtpStep] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [resending, setResending] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
-  const [submittedName, setSubmittedName] = useState<string | null>(null);
+  const [activated, setActivated] = useState(false);
+  const { notice, seconds, otpSent, failed, clear } = useOtpNotice();
 
   function handleChange(field: FieldName, value: string) {
     setValues((prev) => ({ ...prev, [field]: value }));
   }
 
-  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const found = validate(values);
-    setErrors(found);
-    // Nothing is sent anywhere yet: there is no backend in this version
-    setSubmittedName(Object.keys(found).length === 0 ? values.name.trim() : null);
+  function backToDetails() {
+    setOtpStep(false);
+    setOtp("");
+    setErrors({});
+    clear();
   }
 
-  const fields: { name: FieldName; label: string; type: string; placeholder: string; autoComplete: string }[] = [
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    clear();
+
+    const details = {
+      name: values.name.trim(),
+      mobile: values.mobile.trim(),
+      email: values.email.trim(),
+    };
+
+    if (!otpStep) {
+      const found = validateDetails(values);
+      setErrors(found);
+      if (Object.keys(found).length > 0) return;
+
+      setSubmitting(true);
+      const result = await requestSignupOtp(details);
+      setSubmitting(false);
+      if (!result.ok) {
+        failed(result);
+        return;
+      }
+      setOtpStep(true);
+      otpSent(result.message, result.data);
+      return;
+    }
+
+    const trimmedOtp = otp.trim();
+    if (!new RegExp(`^\\d{${OTP_LENGTH}}$`).test(trimmedOtp)) {
+      setErrors({ otp: `Enter the ${OTP_LENGTH}-digit OTP.` });
+      return;
+    }
+    setErrors({});
+
+    setSubmitting(true);
+    const result = await verifySignup(details, trimmedOtp);
+    setSubmitting(false);
+    if (!result.ok) {
+      failed(result);
+      return;
+    }
+    saveToken(result.data.token);
+    setActivated(true);
+    router.push("/dashboard");
+  }
+
+  async function resendOtp() {
+    setResending(true);
+    const result = await requestSignupOtp({
+      name: values.name.trim(),
+      mobile: values.mobile.trim(),
+      email: values.email.trim(),
+    });
+    setResending(false);
+    if (result.ok) otpSent(result.message, result.data);
+    else failed(result);
+  }
+
+  const fields: { name: FieldName; label: string; type: string; placeholder: string; autoComplete: string; prefix?: string }[] = [
     { name: "name", label: "Full name", type: "text", placeholder: "Full name", autoComplete: "name" },
-    { name: "mobile", label: "Mobile number", type: "tel", placeholder: "+91", autoComplete: "tel-national" },
+    { name: "mobile", label: "Mobile number", type: "tel", placeholder: "10-digit mobile number", autoComplete: "tel-national", prefix: "+91" },
     { name: "email", label: "Email address", type: "email", placeholder: "Email address", autoComplete: "email" },
   ];
 
@@ -80,80 +146,160 @@ export default function FreeTrialSection() {
           onSubmit={handleSubmit}
           className="rounded-2xl bg-white/10 p-5"
         >
-          <fieldset>
-            <legend className="text-xs text-white">I&apos;m preparing for</legend>
-            <div className="mt-2 grid grid-cols-2 gap-3">
-              {examOptions.map((option) => (
-                <label
-                  key={option}
-                  className={`cursor-pointer rounded-lg py-3 text-center text-xs font-medium has-focus-visible:outline-2 has-focus-visible:outline-accent ${
-                    exam === option ? "bg-accent text-white" : "bg-white/15 text-white"
-                  }`}
-                >
-                  <input
-                    suppressHydrationWarning
-                    type="radio"
-                    name="exam"
-                    value={option}
-                    checked={exam === option}
-                    onChange={() => setExam(option)}
-                    className="sr-only"
-                  />
-                  {option}
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          {otpStep ? (
+            <>
+              <p className="text-xs text-white/80">
+                Enter the {OTP_LENGTH}-digit OTP for{" "}
+                <span className="font-semibold text-white">+91 {values.mobile.trim()}</span>.
+              </p>
 
-          {fields.map((f) => {
-            const error = errors[f.name];
-            return (
-              <div key={f.name} className="mt-4">
-                <label htmlFor={`trial-${f.name}`} className="text-xs text-white">
-                  {f.label}
+              <div className="mt-4">
+                <label htmlFor="trial-otp" className="text-xs text-white">
+                  OTP
                 </label>
                 <input
                   suppressHydrationWarning
-                  id={`trial-${f.name}`}
-                  name={f.name}
-                  type={f.type}
-                  autoComplete={f.autoComplete}
-                  placeholder={f.placeholder}
-                  value={values[f.name]}
-                  onChange={(e) => handleChange(f.name, e.target.value)}
-                  aria-invalid={error ? true : undefined}
-                  aria-describedby={error ? `trial-${f.name}-error` : undefined}
-                  className={`${inputClass} ${error ? "border-rose-400" : "border-white/10"}`}
+                  id="trial-otp"
+                  name="otp"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={OTP_LENGTH}
+                  placeholder={`${OTP_LENGTH}-digit OTP`}
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value)}
+                  aria-invalid={errors.otp ? true : undefined}
+                  aria-describedby={errors.otp ? "trial-otp-error" : undefined}
+                  className={`${inputClass} ${errors.otp ? "border-rose-400" : "border-white/10"}`}
                 />
-                {error ? (
-                  <p id={`trial-${f.name}-error`} className="mt-1 text-xs text-rose-300">
-                    {error}
+                {errors.otp ? (
+                  <p id="trial-otp-error" className="mt-1 text-xs text-rose-300">
+                    {errors.otp}
                   </p>
                 ) : null}
               </div>
-            );
-          })}
 
-          <button
-            suppressHydrationWarning
-            type="submit"
-            className="mt-6 h-11 w-full rounded-full bg-accent text-sm font-semibold text-white transition-colors hover:bg-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-          >
-            Start Free Trial
-          </button>
+              <button
+                suppressHydrationWarning
+                type="submit"
+                disabled={submitting || activated}
+                className="mt-6 h-11 w-full rounded-full bg-accent text-sm font-semibold text-white transition-colors hover:bg-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {submitting || activated ? "Please wait..." : "Verify & Start Free Trial"}
+              </button>
+
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <button
+                  suppressHydrationWarning
+                  type="button"
+                  onClick={() => void resendOtp()}
+                  disabled={resending || submitting || seconds > 0}
+                  className="h-10 rounded-full border border-white/20 text-xs font-semibold text-white transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {seconds > 0 ? `Resend OTP (${seconds}s)` : "Resend OTP"}
+                </button>
+                <button
+                  suppressHydrationWarning
+                  type="button"
+                  onClick={backToDetails}
+                  disabled={submitting}
+                  className="h-10 rounded-full border border-white/20 text-xs font-semibold text-white transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Change details
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              {fields.map((f, index) => {
+                const error = errors[f.name];
+                return (
+                  <div key={f.name} className={index === 0 ? "" : "mt-4"}>
+                    <label htmlFor={`trial-${f.name}`} className="text-xs text-white">
+                      {f.label}
+                    </label>
+                    {f.prefix ? (
+                      <div
+                        className={`mt-2 flex h-11 w-full items-center overflow-hidden rounded-lg border bg-white/15 focus-within:outline-2 focus-within:outline-accent ${
+                          error ? "border-rose-400" : "border-white/10"
+                        }`}
+                      >
+                        <span className="border-r border-white/15 px-3 text-xs text-white/70">{f.prefix}</span>
+                        <input
+                          suppressHydrationWarning
+                          id={`trial-${f.name}`}
+                          name={f.name}
+                          type={f.type}
+                          inputMode="numeric"
+                          autoComplete={f.autoComplete}
+                          placeholder={f.placeholder}
+                          value={values[f.name]}
+                          onChange={(e) => handleChange(f.name, e.target.value)}
+                          aria-invalid={error ? true : undefined}
+                          aria-describedby={error ? `trial-${f.name}-error` : undefined}
+                          className="h-full w-full bg-transparent px-3 text-xs text-white placeholder:text-white/50 focus:outline-none"
+                        />
+                      </div>
+                    ) : (
+                      <input
+                        suppressHydrationWarning
+                        id={`trial-${f.name}`}
+                        name={f.name}
+                        type={f.type}
+                        autoComplete={f.autoComplete}
+                        placeholder={f.placeholder}
+                        value={values[f.name]}
+                        onChange={(e) => handleChange(f.name, e.target.value)}
+                        aria-invalid={error ? true : undefined}
+                        aria-describedby={error ? `trial-${f.name}-error` : undefined}
+                        className={`${inputClass} ${error ? "border-rose-400" : "border-white/10"}`}
+                      />
+                    )}
+                    {error ? (
+                      <p id={`trial-${f.name}-error`} className="mt-1 text-xs text-rose-300">
+                        {error}
+                      </p>
+                    ) : null}
+                  </div>
+                );
+              })}
+
+              <button
+                suppressHydrationWarning
+                type="submit"
+                disabled={submitting}
+                className="mt-6 h-11 w-full rounded-full bg-accent text-sm font-semibold text-white transition-colors hover:bg-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {submitting ? "Please wait..." : "Start Free Trial"}
+              </button>
+            </>
+          )}
 
           <div role="status" aria-live="polite">
-            {submittedName ? (
+            {activated ? (
               <p className="mt-3 rounded-lg bg-emerald-500/15 p-3 text-xs text-emerald-200">
-                Thanks, {submittedName}. Your details look good for the {exam} trial.
-                This is a demo form, so nothing has been saved or sent yet.
+                Your Free Trial account is ready! Taking you to your dashboard...
+              </p>
+            ) : notice ? (
+              <p
+                className={`mt-3 rounded-lg p-3 text-xs ${
+                  notice.tone === "error"
+                    ? "bg-rose-500/20 text-rose-200"
+                    : "bg-emerald-500/15 text-emerald-200"
+                }`}
+              >
+                {notice.text}
               </p>
             ) : null}
           </div>
 
           <p className="mt-3 text-[10px] text-white/60">
             By submitting, I agree to be contacted by call, SMS, email or
-            WhatsApp and accept the Terms of Use.
+            WhatsApp and accept the{" "}
+            <Link href="/terms" className="underline hover:text-white">
+              Terms of Use
+            </Link>
+            .
           </p>
         </form>
       </div>

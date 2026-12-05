@@ -3,6 +3,7 @@
 import "dotenv/config";
 import { pool } from "../config/db";
 import { CREATE_ADMIN_SESSIONS_TABLE } from "../services/admin-session.service";
+import { CREATE_WEEKLY_DIGEST_TABLE } from "../services/admin-digest.service";
 import { CREATE_ADMINS_TABLE, CREATE_ADMIN_RESET_TABLE, migrateAdminPasswordChangedAt, migrateAdminProfileColumns } from "../services/auth.service";
 import { CREATE_SUBJECTS_TABLE } from "../services/subject.service";
 import { CREATE_BOOKMARKS_TABLE } from "../services/bookmark.service";
@@ -17,7 +18,7 @@ import { migrateTestQuestionImage, migrateTestQuestions } from "../services/test
 import { migrateTestSections } from "../services/test-section.service";
 import { CREATE_TEST_TABLES, migrateNegativeRatio, migrateTestKind } from "../services/test.service";
 import { CREATE_ANSWERS_TABLE } from "../services/student-practice.service";
-import { CREATE_PURCHASE_TABLES, migratePlanSourceTest } from "../services/student-plan.service";
+import { CREATE_PURCHASE_TABLES, migratePaymentOrderMail, migratePaymentTracking, migratePlanSourceTest } from "../services/student-plan.service";
 import { CREATE_STUDENT_TABLES, migrateStudentPassword } from "../services/student.service";
 import { CREATE_TOPICS_TABLE, migrateTopicDuration, migrateTopicImage } from "../services/topic.service";
 
@@ -26,6 +27,7 @@ async function main(): Promise<void> {
   await pool.query(CREATE_ADMINS_TABLE);
   await pool.query(CREATE_ADMIN_RESET_TABLE);
   await pool.query(CREATE_ADMIN_SESSIONS_TABLE);
+  await pool.query(CREATE_WEEKLY_DIGEST_TABLE);
   await migrateAdminPasswordChangedAt();
   await migrateAdminProfileColumns();
   await migrateStudentPassword();
@@ -67,6 +69,8 @@ async function main(): Promise<void> {
   // Plans get a kind (all access, or one test)
   await migratePlanKind();
   await migratePlanSourceTest();
+  await migratePaymentOrderMail();
+  await migratePaymentTracking();
   // Test questions get image columns too
   await migrateTestQuestionImage();
   // Test questions can be in a part (Part A, Part B ...)

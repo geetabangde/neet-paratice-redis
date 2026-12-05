@@ -6,13 +6,14 @@ import { usePathname } from "next/navigation";
 import Logo from "@/components/ui/Logo";
 import { useStudent } from "@/components/auth/StudentGate";
 import { dashboardNav, dashboardUser } from "@/data/dashboard";
-import { BookmarkIcon, CloseIcon, CustomModuleIcon, LogoutIcon, QBankIcon, TestSeriesIcon } from "./icons";
+import { AnalyticsIcon, BookmarkIcon, CloseIcon, CustomModuleIcon, LogoutIcon, QBankIcon, TestSeriesIcon } from "./icons";
 
 const navIcons = {
   qbank: QBankIcon,
   custom: CustomModuleIcon,
   bookmarks: BookmarkIcon,
   tests: TestSeriesIcon,
+  analytics: AnalyticsIcon,
 };
 
 type SidebarProps = {
@@ -78,7 +79,7 @@ export default function Sidebar({ onClose }: SidebarProps) {
         <Link
           href="/dashboard/profile"
           onClick={onClose}
-          aria-label="Your profile and password"
+          aria-label="Your profile"
           aria-current={pathname === "/dashboard/profile" ? "page" : undefined}
           className="mt-3 flex items-center gap-3 rounded-xl p-1 hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-accent"
         >
@@ -91,7 +92,7 @@ export default function Sidebar({ onClose }: SidebarProps) {
           />
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-white">{student.name}</p>
-            <p className="text-[10px] text-accent underline">Profile and password</p>
+            <p className="text-[10px] text-accent underline">Your profile</p>
           </div>
         </Link>
         <button

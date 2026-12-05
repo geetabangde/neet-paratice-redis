@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, Clock, Eye, IndianRupee, Receipt, RotateCcw, XCircle } from "lucide-react";
+import { Clock, Eye, IndianRupee, Receipt, XCircle } from "lucide-react";
 import { useState } from "react";
 import { PageHeader } from "@/components/common/page-header";
 import { ListCard } from "@/components/common/list-card";
@@ -16,7 +16,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Select } from "@/components/ui/form-controls";
 import { Pagination } from "@/components/ui/pagination";
 import { SearchInput } from "@/components/ui/search-input";
-import { studentsData } from "@/data/students";
 import { usePagination } from "@/hooks/use-pagination";
 import { formatCompact, formatCurrency, formatDate } from "@/lib/format";
 import { indexById } from "@/lib/selectors";
@@ -26,7 +25,7 @@ import { PaymentDetailsModal } from "./payment-details-modal";
 const PAGE_SIZE = 10;
 
 export function PaymentsView() {
-  const { payments, plans } = useAdminStore();
+  const { payments, plans, students, contentStatus, reloadContent } = useAdminStore();
   const toast = useToast();
 
   const [query, setQuery] = useState("");
@@ -35,10 +34,11 @@ export function PaymentsView() {
   const [planFilter, setPlanFilter] = useState("all");
   const [viewing, setViewing] = useState<Payment | null>(null);
 
-  // Results and payments are still sample data about sample students, so they find their people in the sample list,
-  // not in the real students.
-  const studentById = indexById(studentsData);
+  const studentById = indexById(students.items);
   const planById = indexById(plans.items);
+  const studentNameOf = (payment: Payment) => studentById.get(payment.studentId)?.name ?? payment.studentName ?? "Deleted student";
+  const studentEmailOf = (payment: Payment) => studentById.get(payment.studentId)?.email ?? payment.studentEmail ?? "";
+  const planNameOf = (payment: Payment) => planById.get(payment.planId)?.name ?? payment.planName ?? "Deleted plan";
   const term = query.trim().toLowerCase();
 
   const filtered = [...payments]
@@ -47,13 +47,48 @@ export function PaymentsView() {
       if (method !== "all" && payment.method !== method) return false;
       if (planFilter !== "all" && payment.planId !== planFilter) return false;
       if (!term) return true;
-      return payment.id.toLowerCase().includes(term) || (studentById.get(payment.studentId)?.name ?? "").toLowerCase().includes(term);
+      return (
+        payment.id.toLowerCase().includes(term) ||
+        studentNameOf(payment).toLowerCase().includes(term) ||
+        studentEmailOf(payment).toLowerCase().includes(term) ||
+        (payment.testTitle ?? "").toLowerCase().includes(term) ||
+        payment.gatewayRef.toLowerCase().includes(term)
+      );
     })
     .sort((a, b) => b.paidAt.localeCompare(a.paidAt) || b.id.localeCompare(a.id));
   const pagination = usePagination(filtered, PAGE_SIZE);
 
   const sum = (list: Payment[]) => list.reduce((total, p) => total + p.amount, 0);
   const by = (value: Payment["status"]) => payments.filter((p) => p.status === value);
+
+  const exportCsv = () => {
+    const cell = (value: string | number) => {
+      const text = String(value);
+      const safe = /^[=+\-@]/.test(text) ? `'${text}` : text;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+    const header = ["Transaction ID", "Student", "Email", "Plan", "Test", "Amount (INR)", "Method", "Date", "Status", "Gateway Ref"];
+    const rows = filtered.map((payment) => [
+      payment.id,
+      studentNameOf(payment),
+      studentEmailOf(payment),
+      planNameOf(payment),
+      payment.testTitle ?? "",
+      payment.amount,
+      paymentMethodLabels[payment.method],
+      payment.paidAt,
+      payment.status,
+      payment.gatewayRef,
+    ]);
+    const csv = [header, ...rows].map((row) => row.map(cell).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "payments.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+    toast({ title: "Payments exported", description: `${rows.length} ${rows.length === 1 ? "transaction" : "transactions"} saved as payments.csv.` });
+  };
 
   const columns: Column<Payment>[] = [
     {
@@ -66,16 +101,26 @@ export function PaymentsView() {
       key: "student",
       header: "Student",
       cell: (payment) => {
-        const student = studentById.get(payment.studentId);
+        const name = studentNameOf(payment);
         return (
           <span className="flex items-center gap-2.5">
-            <Avatar name={student?.name ?? "?"} size="sm" />
-            <span className="truncate">{student?.name ?? "Deleted student"}</span>
+            <Avatar name={name === "Deleted student" ? "?" : name} size="sm" />
+            <span className="truncate">{name}</span>
           </span>
         );
       },
     },
-    { key: "plan", header: "Plan", hideBelow: "lg", cell: (payment) => planById.get(payment.planId)?.name ?? "Deleted plan" },
+    {
+      key: "plan",
+      header: "Plan",
+      hideBelow: "lg",
+      cell: (payment) => (
+        <div className="min-w-0">
+          <p className="truncate">{planNameOf(payment)}</p>
+          {payment.testTitle ? <p className="truncate text-xs text-slate-500">{payment.testTitle}</p> : null}
+        </div>
+      ),
+    },
     { key: "amount", header: "Amount", align: "right", cell: (payment) => <span className="font-medium text-slate-900">{formatCurrency(payment.amount)}</span> },
     { key: "method", header: "Method", hideBelow: "xl", cell: (payment) => paymentMethodLabels[payment.method] },
     { key: "date", header: "Date", cell: (payment) => <span className="whitespace-nowrap">{formatDate(payment.paidAt)}</span> },
@@ -93,20 +138,32 @@ export function PaymentsView() {
     <>
       <PageHeader
         title="Payments"
-        description="Every transaction made by students (dummy data)."
+        description="Every transaction made by students."
         actions={
-          <Button variant="outline" onClick={() => toast({ title: "Export started", description: "Demo only: no file is created yet." })}>
+          <Button variant="outline" onClick={exportCsv} disabled={filtered.length === 0}>
             Export payments
           </Button>
         }
       />
 
-      <section aria-label="Payment totals" className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Payment totals" className="mb-6 grid gap-4 sm:grid-cols-3">
         <StatCard label="Collected" value={`₹${formatCompact(sum(by("success")))}`} icon={IndianRupee} tone="emerald" />
         <StatCard label="Pending" value={`₹${formatCompact(sum(by("pending")))}`} icon={Clock} tone="amber" />
         <StatCard label="Failed" value={String(by("failed").length)} icon={XCircle} tone="rose" />
-        <StatCard label="Refunded" value={`₹${formatCompact(sum(by("refunded")))}`} icon={RotateCcw} tone="violet" />
       </section>
+
+      {contentStatus === "error" ? (
+        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+          Could not load payments from the server.
+          <Button size="sm" variant="outline" onClick={reloadContent}>
+            Try again
+          </Button>
+        </div>
+      ) : contentStatus === "loading" ? (
+        <p role="status" className="mb-5 rounded-lg bg-white px-4 py-3 text-sm text-slate-600">
+          Loading payments...
+        </p>
+      ) : null}
 
       <ListCard
         toolbar={
@@ -117,7 +174,6 @@ export function PaymentsView() {
               <option value="success">Success</option>
               <option value="pending">Pending</option>
               <option value="failed">Failed</option>
-              <option value="refunded">Refunded</option>
             </Select>
             <Select aria-label="Filter by payment method" value={method} onChange={(e) => setMethod(e.target.value)}>
               <option value="all">All methods</option>
@@ -171,11 +227,6 @@ export function PaymentsView() {
           )}
         />
       </ListCard>
-
-      <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-400">
-        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-        Gateway references are placeholders. No real payment provider is connected.
-      </p>
 
       <PaymentDetailsModal payment={viewing} onClose={() => setViewing(null)} />
     </>

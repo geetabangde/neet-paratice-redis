@@ -47,7 +47,6 @@ export const PaymentStatusBadge = createStatusBadge<PaymentStatus>({
   success: { label: "Success", tone: "green" },
   pending: { label: "Pending", tone: "amber" },
   failed: { label: "Failed", tone: "red" },
-  refunded: { label: "Refunded", tone: "violet" },
 });
 
 export const NotificationStatusBadge = createStatusBadge<NotificationStatus>({
@@ -70,4 +69,6 @@ export const paymentMethodLabels: Record<PaymentMethod, string> = {
   card: "Card",
   netbanking: "Net banking",
   wallet: "Wallet",
+  payu: "PayU",
+  demo: "Demo",
 };

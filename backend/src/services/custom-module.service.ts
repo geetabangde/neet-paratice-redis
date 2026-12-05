@@ -3,6 +3,7 @@ import { pool } from "../config/db";
 import type { Difficulty, OptionKey, QuestionType } from "./question.service";
 import { GRADED_FROM, GRADED_STATUS } from "./graded-practice.service";
 import { slugify } from "./student-content.service";
+import { hasPaidPlan, testAccessSql } from "./student-plan.service";
 import type { PracticeQuestion } from "./student-practice.service";
 
 // A custom module is a set of questions a student asks for ("20 hard questions from these modules that I have
@@ -205,18 +206,22 @@ export async function getCustomModule(
   });
 
   if (module.kind === "graded") {
-    // Questions of tests: they can not be bookmarked (the bookmarks are for QBank questions)
+    // Questions of tests: only while the test is still accessible to this student (free test, active PRO plan, or individually unlocked)
     const [rows] = await pool.query<Row[]>(
       `SELECT q.id, q.question_text AS text, q.type, q.option_a AS a, q.option_b AS b, q.option_c AS c, q.option_d AS d, q.image_token AS imageToken, 0 AS bookmarked
        FROM custom_module_test_questions cq
        JOIN test_series_questions q ON q.id = cq.test_question_id
+       JOIN tests gt ON gt.id = q.test_id
+       JOIN test_attempts att ON att.test_id = q.test_id AND att.student_id = ? AND att.submitted_at IS NOT NULL
+            AND ${testAccessSql("att.student_id", "gt.kind", "gt.id")}
        WHERE cq.module_id = ?
        ORDER BY cq.position ASC`,
-      [moduleId],
+      [studentId, moduleId],
     );
     return { id: module.id, title: module.title, kind: "graded", questions: rows.map(toQuestion) };
   }
 
+  const paid = await hasPaidPlan(studentId);
   const [rows] = await pool.query<Row[]>(
     `SELECT q.id, q.question_text AS text, q.type, q.option_a AS a, q.option_b AS b, q.option_c AS c, q.option_d AS d, q.image_token AS imageToken,
        (b.question_id IS NOT NULL) AS bookmarked
@@ -224,9 +229,9 @@ export async function getCustomModule(
      JOIN questions q ON q.id = cq.question_id
      JOIN topics t ON t.id = q.topic_id JOIN modules m ON m.id = t.module_id JOIN subjects s ON s.id = t.subject_id
      LEFT JOIN student_bookmarks b ON b.question_id = q.id AND b.student_id = ?
-     WHERE cq.module_id = ? AND q.status = 'published' AND ${ACTIVE_CHAIN}
+     WHERE cq.module_id = ? AND q.status = 'published' AND ${ACTIVE_CHAIN} AND (? = 1 OR m.is_free = 1)
      ORDER BY cq.position ASC`,
-    [studentId, moduleId],
+    [studentId, moduleId, paid ? 1 : 0],
   );
   return { id: module.id, title: module.title, kind: "qbank", questions: rows.map(toQuestion) };
 }

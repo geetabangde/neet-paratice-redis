@@ -286,6 +286,10 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
   const plain =
     "rounded-md border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50";
 
+  // The test is over, it is not free and the student's plan has ended: there is no answer review. When the result pop-up is closed,
+  // this notice is all that is left of the page (the questions are not shown again).
+  if (done?.reviewLocked && !resultOpen) return <ReviewLockedNotice />;
+
   return (
     <div className="flex min-h-screen flex-col bg-white text-brand-950 lg:h-screen lg:overflow-hidden">
       <div className="flex items-center justify-end gap-6 bg-[#1b2d57] px-5 py-3 font-serif text-lg text-white">
@@ -839,9 +843,8 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
         onClose={() => {
           // Closing the result goes to the review, so the right and wrong answers are always visible
           setResultOpen(false);
-          // No review when the plan has ended (a test that is not free): back to the list
-          if (done?.reviewLocked) router.push("/dashboard/test-series");
-          else setReviewing(true);
+          // No review when the plan has ended (a test that is not free): the notice below is shown instead of the questions
+          if (!done?.reviewLocked) setReviewing(true);
         }}
         onReview={() => {
           setResultOpen(false);
@@ -871,6 +874,20 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
       />
 
       <LeaderboardDialog testId={attempt.testId} open={boardOpen} onClose={() => setBoardOpen(false)} />
+    </div>
+  );
+}
+
+function ReviewLockedNotice() {
+  return (
+    <div role="status" className="m-6 flex flex-wrap items-center gap-3 rounded-xl bg-slate-50 p-6 text-sm text-slate-700">
+      <p className="basis-full">This test needs a paid plan, and yours has ended, so the answer review is not available.</p>
+      <Link href="/dashboard/plans" className="rounded-full bg-accent px-5 py-2 text-xs font-semibold text-white hover:bg-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+        View plans
+      </Link>
+      <Link href="/dashboard/test-series" className="font-semibold text-accent-dark hover:underline">
+        Back to Test Series
+      </Link>
     </div>
   );
 }

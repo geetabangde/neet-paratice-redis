@@ -106,7 +106,7 @@ export function TestsView() {
     { key: "marks", header: "Marks", align: "right", cell: (test) => testTotals(test).totalMarks },
     { key: "duration", header: "Duration", cell: (test) => `${test.durationMinutes} min` },
     { key: "negative", header: "Negative", hideOnMobile: true, hideBelow: "xl", cell: (test) => `${test.negativeRatio} (−${test.negativeMarking})` },
-    { key: "start", header: "Starts", hideBelow: "lg", cell: (test) => <span className="whitespace-nowrap">{formatDateTime(test.startAt)}</span> },
+    { key: "start", header: "Starts", hideBelow: "lg", cell: (test) => <span className="whitespace-nowrap">{formatDateTime(test.startAt)}{test.timeZoneLabel ? ` ${test.timeZoneLabel}` : ""}</span> },
     { key: "status", header: "Status", cell: (test) => <TestStatusBadge status={test.status} /> },
   ];
 

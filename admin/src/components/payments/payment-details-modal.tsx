@@ -7,7 +7,6 @@ import { useAdminStore } from "@/components/providers/admin-store-provider";
 import { useToast } from "@/components/providers/toast-provider";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
-import { studentsData } from "@/data/students";
 import { formatCurrency, formatDate } from "@/lib/format";
 import type { Payment } from "@/types";
 
@@ -27,13 +26,40 @@ interface PaymentDetailsModalProps {
 }
 
 export function PaymentDetailsModal({ payment, onClose }: PaymentDetailsModalProps) {
-  const { plans } = useAdminStore();
+  const { plans, students } = useAdminStore();
   const toast = useToast();
 
-  // Results and payments are still sample data about sample students, so they find their people in the sample list,
-  // not in the real students.
-  const student = payment ? studentsData.find((s) => s.id === payment.studentId) : undefined;
+  const student = payment ? students.items.find((s) => s.id === payment.studentId) : undefined;
   const plan = payment ? plans.items.find((p) => p.id === payment.planId) : undefined;
+  const studentName = student?.name ?? payment?.studentName ?? "Deleted student";
+  const studentEmail = student?.email || payment?.studentEmail || "—";
+  const planName = plan?.name ?? payment?.planName ?? "Deleted plan";
+
+  const downloadReceipt = () => {
+    if (!payment) return;
+    const lines = [
+      "HN QBank - Payment Receipt",
+      "==========================",
+      `Transaction ID   : ${payment.id}`,
+      `Status           : ${payment.status.toUpperCase()}`,
+      `Amount           : ${formatCurrency(payment.amount)}`,
+      `Student          : ${studentName}`,
+      `Email            : ${studentEmail}`,
+      `Plan             : ${planName}`,
+      ...(payment.testTitle ? [`Test             : ${payment.testTitle}`] : []),
+      `Payment Method   : ${paymentMethodLabels[payment.method]}`,
+      `Payment Date     : ${formatDate(payment.paidAt)}`,
+      `Gateway Ref      : ${payment.gatewayRef}`,
+      ...(payment.gatewayMessage ? [`Gateway Note     : ${payment.gatewayMessage}`] : []),
+    ];
+    const url = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "text/plain;charset=utf-8" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `receipt-${payment.id}.txt`;
+    link.click();
+    URL.revokeObjectURL(url);
+    toast({ title: "Receipt downloaded", description: `Saved as receipt-${payment.id}.txt.` });
+  };
 
   return (
     <Modal
@@ -46,10 +72,7 @@ export function PaymentDetailsModal({ payment, onClose }: PaymentDetailsModalPro
           <Button variant="outline" onClick={onClose}>
             Close
           </Button>
-          <Button
-            leftIcon={<Download className="h-4 w-4" />}
-            onClick={() => toast({ title: "Receipt download started", description: "Demo only: no file is created yet." })}
-          >
+          <Button leftIcon={<Download className="h-4 w-4" />} onClick={downloadReceipt}>
             Download receipt
           </Button>
         </>
@@ -67,16 +90,18 @@ export function PaymentDetailsModal({ payment, onClose }: PaymentDetailsModalPro
                 {student.name}
               </Link>
             ) : (
-              "Deleted student"
+              studentName
             )}
           </Row>
-          <Row label="Email">{student?.email ?? "—"}</Row>
-          <Row label="Plan">{plan?.name ?? "Deleted plan"}</Row>
+          <Row label="Email">{studentEmail}</Row>
+          <Row label="Plan">{planName}</Row>
+          {payment.testTitle ? <Row label="Test">{payment.testTitle}</Row> : null}
           <Row label="Payment method">{paymentMethodLabels[payment.method]}</Row>
           <Row label="Payment date">{formatDate(payment.paidAt)}</Row>
           <Row label="Gateway reference">
             <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">{payment.gatewayRef}</code>
           </Row>
+          {payment.gatewayMessage ? <Row label="Gateway note">{payment.gatewayMessage}</Row> : null}
         </dl>
       ) : null}
     </Modal>

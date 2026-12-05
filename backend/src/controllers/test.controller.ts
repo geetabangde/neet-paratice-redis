@@ -13,6 +13,7 @@ import {
   type TestPattern,
   type TestStatus,
 } from "../services/test.service";
+import { DEFAULT_TEST_TIME_ZONE, isValidTimeZone, normalizeTimeZone } from "../utils/timezone";
 
 // What the admin may send. A test is made from its basics; its questions are written afterwards, inside the test
 // (see test-paper.controller.ts). The negative marks are not typed: the admin picks 1/3 or 1/4 of the marks.
@@ -93,6 +94,12 @@ function parseFields(body: unknown): Parsed {
     }
     value[key] = data[key];
   }
+  if (data.timeZone !== undefined) {
+    if (typeof data.timeZone !== "string" || !isValidTimeZone(data.timeZone)) {
+      return bad("Choose a valid time zone (for example Asia/Kolkata)");
+    }
+    value.timeZone = normalizeTimeZone(data.timeZone);
+  }
   if (data.status !== undefined) {
     if (data.status !== "draft" && data.status !== "published" && data.status !== "completed") {
       return bad("Status must be draft, published or completed");
@@ -132,6 +139,7 @@ function prepare(test: Fields, questionCount: number): Prepared {
       negativeRatio: test.negativeRatio ?? "1/3",
       startAt: test.startAt,
       endAt: test.endAt,
+      timeZone: test.timeZone ?? DEFAULT_TEST_TIME_ZONE,
       status,
     },
   };

@@ -113,6 +113,7 @@ export default function TopicPractice({ slug, topicId }: { slug: string; topicId
             key={topic.id}
             title={topic.name}
             durationMinutes={topic.durationMinutes}
+            durationSeconds={topic.durationSeconds}
             questions={questions}
             submit={submit}
             reveal={reveal}

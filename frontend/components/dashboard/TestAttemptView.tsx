@@ -45,7 +45,7 @@ export default function TestAttemptView({ testId }: { testId: string }) {
         >
           Try again
         </button>
-        {state.message.includes("paid plan") ? (
+        {state.message.includes("paid plan") || state.message.includes("PRO plan") ? (
           <Link href="/dashboard/plans" className="rounded-full bg-accent px-5 py-2 text-xs font-semibold text-white hover:bg-accent-dark">
             View plans
           </Link>

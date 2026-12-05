@@ -9,7 +9,6 @@ const methods: PaymentMethod[] = ["upi", "card", "netbanking", "wallet", "upi", 
 function statusFor(i: number): PaymentStatus {
   if (i % 11 === 4) return "failed";
   if (i % 13 === 6) return "pending";
-  if (i % 17 === 9) return "refunded";
   return "success";
 }
 

@@ -11,6 +11,7 @@ import {
   resolveSourceTestId,
   type CurrentPlan,
 } from "./student-plan.service";
+import { sendPaymentProblemEmail, sendPaymentReceiptEmail, sendPlanActivatedEmail, sendTestUnlockedEmail } from "./student-email.service";
 import { findStudentById } from "./student.service";
 
 // Payment through PayU (https://payu.in), "hosted checkout": the student leaves for PayU's own page, pays there, and PayU sends
@@ -194,7 +195,16 @@ export async function startTestPayment(studentId: number, testId: number): Promi
 
 // ---- asking PayU what happened ("verify_payment")
 
-type PayuVerdict = { state: "success" | "failure" | "pending"; payuId: string; amount: number | null; message: string };
+type PayuVerdict = { state: "success" | "failure" | "pending"; payuId: string; amount: number | null; message: string; method: string };
+
+function normalizePayuMethod(raw: unknown): string {
+  const code = typeof raw === "string" ? raw.trim().toUpperCase() : "";
+  if (code === "UPI") return "upi";
+  if (code === "CC" || code === "DC" || code === "EMI") return "card";
+  if (code === "NB") return "netbanking";
+  if (code === "CASH" || code === "WALLET" || code === "LAZYPAY" || code === "BNPL") return "wallet";
+  return "payu";
+}
 
 // null = PayU could not be asked (no answer, or an answer that makes no sense)
 async function askPayu(txnid: string, settings: PayuSettings): Promise<PayuVerdict | null> {
@@ -211,7 +221,7 @@ async function askPayu(txnid: string, settings: PayuSettings): Promise<PayuVerdi
     if (!response.ok || !reply || typeof reply !== "object") return null;
     const detail = reply.transaction_details?.[txnid];
     // PayU has no such payment (the student left before paying): nothing is decided yet
-    if (!detail || typeof detail.status !== "string" || /not found/i.test(detail.status)) return { state: "pending", payuId: "", amount: null, message: "" };
+    if (!detail || typeof detail.status !== "string" || /not found/i.test(detail.status)) return { state: "pending", payuId: "", amount: null, message: "", method: "payu" };
     const status = detail.status.toLowerCase();
     const amount = Number.parseFloat(String(detail.amt ?? detail.transaction_amount ?? ""));
     return {
@@ -219,6 +229,7 @@ async function askPayu(txnid: string, settings: PayuSettings): Promise<PayuVerdi
       payuId: String(detail.mihpayid ?? "").slice(0, 40),
       amount: Number.isFinite(amount) ? amount : null,
       message: String(detail.error_Message ?? detail.field9 ?? "").slice(0, 200),
+      method: normalizePayuMethod(detail.mode ?? detail.payment_source),
     };
   } catch {
     return null;
@@ -229,35 +240,49 @@ async function askPayu(txnid: string, settings: PayuSettings): Promise<PayuVerdi
 
 export type OrderResult = "success" | "failed" | "pending";
 
+// The emails about a payment that has not worked out. They never make the caller wait, and a failure only goes to the log.
+function mailAboutPayment(orderId: number, state: "failed" | "pending"): void {
+  sendPaymentProblemEmail(orderId, state).catch((error: unknown) => {
+    console.error(`Payment ${state} email failed:`, error instanceof Error ? error.message : error);
+  });
+}
+
 // Writes the end of a paid order: the order, and the plan (or the test), in one transaction. Only the first caller gets to do it.
-async function completeOrder(order: OrderRow, payuId: string): Promise<void> {
+// Gives back "applied" to that first caller when the plan (or the test) was given, "not-applied" when the money was taken but there
+// was nothing to give (flagged for support), and "already" to every later caller. renewed: the plan the student already had was made longer.
+async function completeOrder(order: OrderRow, payuId: string, method: string): Promise<{ status: "applied" | "not-applied" | "already"; renewed: boolean }> {
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
     const [claimed] = await connection.query<ResultSetHeader>(
-      "UPDATE payment_orders SET status = 'success', gateway_id = ?, gateway_message = '', paid_at = NOW() WHERE id = ? AND status <> 'success'",
-      [payuId, order.id],
+      "UPDATE payment_orders SET status = 'success', payment_method = ?, gateway_id = ?, gateway_message = '', paid_at = NOW() WHERE id = ? AND status <> 'success'",
+      [method, payuId, order.id],
     );
     if (claimed.affectedRows !== 1) {
       await connection.rollback();
-      return;
+      return { status: "already", renewed: false };
     }
+    let applied = true;
+    let renewed = false;
     if (order.kind === "plan") {
       const [plans] = await connection.query<(RowDataPacket & { months: number })[]>("SELECT duration_months AS months FROM plans WHERE id = ? LIMIT 1", [order.planId]);
       if (plans[0] && order.planId !== null) {
-        await applyPlanPurchase(connection, order.studentId, order.planId, plans[0].months, order.amount, order.testId);
+        ({ renewed } = await applyPlanPurchase(connection, order.studentId, order.planId, plans[0].months, order.amount, order.testId, order.id));
       } else {
         // The plan was deleted between the order and the payment. The money was taken, so it is recorded and flagged.
         console.error(`PAID BUT NOT APPLIED: order ${order.txnid} (student ${order.studentId}): the plan no longer exists.`);
         await connection.query("UPDATE payment_orders SET gateway_message = ? WHERE id = ?", ["Paid, but the plan no longer exists. Contact support.", order.id]);
+        applied = false;
       }
     } else if (order.testId !== null) {
-      await applyTestUnlock(connection, order.studentId, order.testId, order.planId, order.amount);
+      await applyTestUnlock(connection, order.studentId, order.testId, order.planId, order.amount, order.id);
     } else {
       console.error(`PAID BUT NOT APPLIED: order ${order.txnid} (student ${order.studentId}): the test no longer exists.`);
       await connection.query("UPDATE payment_orders SET gateway_message = ? WHERE id = ?", ["Paid, but the test no longer exists. Contact support.", order.id]);
+      applied = false;
     }
     await connection.commit();
+    return { status: applied ? "applied" : "not-applied", renewed };
   } catch (error) {
     await connection.rollback();
     throw error;
@@ -274,28 +299,68 @@ async function settleOrder(order: OrderRow, settings: PayuSettings): Promise<Ord
     console.error(`PayU could not be asked about ${order.txnid}; the order stays open.`);
     return "pending";
   }
-  if (verdict.state === "pending") return "pending";
+  if (verdict.state === "pending") {
+    // PayU knows this payment and holds it as pending (a bank or UPI delay): the student is told once. When PayU has no record of it
+    // (payuId is empty) the student simply left the PayU page: nothing has failed, so there is nothing to say.
+    if (verdict.payuId) {
+      const [claimed] = await pool.query<ResultSetHeader>("UPDATE payment_orders SET pending_notified_at = NOW() WHERE id = ? AND status = 'created' AND pending_notified_at IS NULL", [order.id]);
+      if (claimed.affectedRows === 1) mailAboutPayment(order.id, "pending");
+    }
+    return "pending";
+  }
 
   if (verdict.state === "failure") {
-    await pool.query("UPDATE payment_orders SET status = 'failed', gateway_id = ?, gateway_message = ? WHERE id = ? AND status <> 'success'", [
-      verdict.payuId || null,
-      verdict.message || "The payment did not go through.",
-      order.id,
-    ]);
+    // The first time the order turns to "failed" the student is told (the return page, the webhook and the status page can all report it)
+    const [first] = await pool.query<ResultSetHeader>(
+      "UPDATE payment_orders SET status = 'failed', payment_method = ?, gateway_id = ?, gateway_message = ? WHERE id = ? AND status = 'created'",
+      [verdict.method, verdict.payuId || null, verdict.message || "The payment did not go through.", order.id],
+    );
+    if (first.affectedRows === 1) {
+      mailAboutPayment(order.id, "failed");
+    } else {
+      await pool.query(
+        "UPDATE payment_orders SET status = 'failed', payment_method = ?, gateway_id = ?, gateway_message = ? WHERE id = ? AND status <> 'success'",
+        [verdict.method, verdict.payuId || null, verdict.message || "The payment did not go through.", order.id],
+      );
+    }
     return "failed";
   }
 
   // PayU says it was paid: the amount must be the amount of the order
   if (verdict.amount === null || Math.abs(verdict.amount - order.amount) > 0.005) {
     console.error(`PAYMENT AMOUNT MISMATCH: order ${order.txnid} asked ${order.amount}, PayU says ${verdict.amount}. The plan was not given.`);
-    await pool.query("UPDATE payment_orders SET status = 'failed', gateway_id = ?, gateway_message = ? WHERE id = ? AND status <> 'success'", [
-      verdict.payuId || null,
-      "The amount paid did not match the order. Contact support.",
-      order.id,
-    ]);
+    await pool.query(
+      "UPDATE payment_orders SET status = 'failed', payment_method = ?, gateway_id = ?, gateway_message = ? WHERE id = ? AND status <> 'success'",
+      [verdict.method, verdict.payuId || null, "The amount paid did not match the order. Contact support.", order.id],
+    );
     return "failed";
   }
-  await completeOrder(order, verdict.payuId);
+  // The receipt goes to the student only from the one call that finished the order (the return page, the webhook and the status page
+  // can all report the same payment), and never waits for the mail server. A failure only goes to the log.
+  const done = await completeOrder(order, verdict.payuId, verdict.method);
+  if (done.status === "applied") {
+    // The receipt first, then (for a plan) "your plan is active" or (for a single test) "your test is unlocked". Sent off to the side.
+    void (async () => {
+      try {
+        await sendPaymentReceiptEmail(order.id);
+      } catch (error) {
+        console.error("Payment receipt email failed:", error instanceof Error ? error.message : error);
+      }
+      if (order.kind === "plan") {
+        try {
+          await sendPlanActivatedEmail(order.studentId, done.renewed ? "extended" : "started");
+        } catch (error) {
+          console.error("Plan activated email failed:", error instanceof Error ? error.message : error);
+        }
+      } else if (order.testId !== null) {
+        try {
+          await sendTestUnlockedEmail(order.studentId, order.testId);
+        } catch (error) {
+          console.error("Test unlocked email failed:", error instanceof Error ? error.message : error);
+        }
+      }
+    })();
+  }
   return "success";
 }
 

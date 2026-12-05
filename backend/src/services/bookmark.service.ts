@@ -2,6 +2,7 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { pool } from "../config/db";
 import type { OptionKey, QuestionType } from "./question.service";
 import { slugify } from "./student-content.service";
+import { hasPaidPlan } from "./student-plan.service";
 import type { PracticeQuestion } from "./student-practice.service";
 
 // A student can bookmark a question to find it again. A question can be bookmarked (and shown) only while it is
@@ -50,17 +51,19 @@ export async function removeBookmark(studentId: number, questionId: number): Pro
   await pool.query("DELETE FROM student_bookmarks WHERE student_id = ? AND question_id = ?", [studentId, questionId]);
 }
 
-// The student's bookmarks grouped by module, the module with the newest bookmark first
+// The student's accessible bookmarks grouped by module, the module with the newest bookmark first.
+// After a PRO subscription ends, bookmarks belonging to paid modules are hidden until renewed.
 export async function listBookmarkGroups(studentId: number): Promise<BookmarkGroup[]> {
+  const paid = await hasPaidPlan(studentId);
   const [rows] = await pool.query<(RowDataPacket & { moduleId: number; moduleName: string; subjectId: number; subjectName: string; total: number | string })[]>(
     `SELECT m.id AS moduleId, m.name AS moduleName, s.id AS subjectId, s.name AS subjectName, COUNT(*) AS total
      FROM student_bookmarks b
      JOIN questions q ON q.id = b.question_id
      JOIN topics t ON t.id = q.topic_id JOIN modules m ON m.id = t.module_id JOIN subjects s ON s.id = t.subject_id
-     WHERE b.student_id = ? AND q.status = 'published' AND ${ACTIVE_CHAIN}
+     WHERE b.student_id = ? AND q.status = 'published' AND ${ACTIVE_CHAIN} AND (? = 1 OR m.is_free = 1)
      GROUP BY m.id, m.name, s.id, s.name
      ORDER BY MAX(b.created_at) DESC, m.id DESC`,
-    [studentId],
+    [studentId, paid ? 1 : 0],
   );
   return rows.map((row) => ({
     moduleId: row.moduleId,
@@ -72,11 +75,12 @@ export async function listBookmarkGroups(studentId: number): Promise<BookmarkGro
   }));
 }
 
-// The student's bookmarked questions of one module (without the answers). null when the student has none there.
+// The student's bookmarked questions of one module (without the answers). null when the student has none or no access.
 export async function listBookmarkedQuestions(
   studentId: number,
   moduleId: number,
 ): Promise<{ module: { id: number; name: string; subjectName: string; subjectSlug: string }; questions: PracticeQuestion[] } | null> {
+  const paid = await hasPaidPlan(studentId);
   const [rows] = await pool.query<
     (RowDataPacket & { id: number; text: string; type: QuestionType; a: string; b: string; c: string; d: string; imageToken: string | null; moduleName: string; subjectName: string })[]
   >(
@@ -85,9 +89,9 @@ export async function listBookmarkedQuestions(
      FROM student_bookmarks b
      JOIN questions q ON q.id = b.question_id
      JOIN topics t ON t.id = q.topic_id JOIN modules m ON m.id = t.module_id JOIN subjects s ON s.id = t.subject_id
-     WHERE b.student_id = ? AND m.id = ? AND q.status = 'published' AND ${ACTIVE_CHAIN}
+     WHERE b.student_id = ? AND m.id = ? AND q.status = 'published' AND ${ACTIVE_CHAIN} AND (? = 1 OR m.is_free = 1)
      ORDER BY b.created_at DESC, q.id DESC`,
-    [studentId, moduleId],
+    [studentId, moduleId, paid ? 1 : 0],
   );
   if (rows.length === 0) return null;
   return {

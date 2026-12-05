@@ -65,7 +65,7 @@ export function ChangePassword() {
           <PasswordField
             label="New password"
             autoComplete="new-password"
-            hint="At least 8 characters, with a letter and a number. Not a common password."
+            hint="At least 8 characters. Not a common password."
             value={next}
             onChange={(event) => setNext(event.target.value)}
             error={errors.next}

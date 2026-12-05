@@ -25,7 +25,19 @@ interface Values {
   // YYYY-MM-DDTHH:mm, as given by <input type="datetime-local">
   startAt: string;
   endAt: string;
+  timeZone: string;
 }
+
+const DEFAULT_TIME_ZONE = "Asia/Kolkata";
+
+const TIME_ZONES: { value: string; label: string }[] = [
+  { value: "Asia/Kolkata", label: "India Standard Time (IST, UTC+05:30)" },
+  { value: "UTC", label: "Coordinated Universal Time (UTC+00:00)" },
+  { value: "Asia/Dubai", label: "Gulf Standard Time (GST, UTC+04:00)" },
+  { value: "Asia/Singapore", label: "Singapore Time (SGT, UTC+08:00)" },
+  { value: "Europe/London", label: "UK Time (London, GMT/BST)" },
+  { value: "America/New_York", label: "US Eastern Time (ET)" },
+];
 
 type Errors = Partial<Record<keyof Values, string>>;
 
@@ -38,6 +50,7 @@ const emptyValues: Values = {
   negativeRatio: "1/3",
   startAt: "",
   endAt: "",
+  timeZone: DEFAULT_TIME_ZONE,
 };
 
 // Marks taken off for one wrong answer, to 2 decimals: 4 marks at 1/3 is 1.33, at 1/4 is 1
@@ -76,6 +89,7 @@ export function TestForm({ test }: { test?: MockTest }) {
           negativeRatio: test.negativeRatio,
           startAt: test.startAt,
           endAt: test.endAt,
+          timeZone: test.timeZone ?? DEFAULT_TIME_ZONE,
         }
       : emptyValues,
   );
@@ -102,6 +116,7 @@ export function TestForm({ test }: { test?: MockTest }) {
       negativeRatio: values.negativeRatio,
       startAt: values.startAt,
       endAt: values.endAt,
+      timeZone: values.timeZone,
     };
 
     setSaving(true);
@@ -206,7 +221,21 @@ export function TestForm({ test }: { test?: MockTest }) {
                 <option value="1/3">1/3 of the marks</option>
                 <option value="1/4">1/4 of the marks</option>
               </SelectField>
-              <div className="hidden sm:block" />
+              <SelectField
+                label="Time zone"
+                value={values.timeZone}
+                onChange={(e) => set("timeZone", e.target.value)}
+                hint="Start and end times are evaluated in this time zone."
+              >
+                {TIME_ZONES.map((tz) => (
+                  <option key={tz.value} value={tz.value}>
+                    {tz.label}
+                  </option>
+                ))}
+                {!TIME_ZONES.some((tz) => tz.value === values.timeZone) ? (
+                  <option value={values.timeZone}>{values.timeZone}</option>
+                ) : null}
+              </SelectField>
               <TextField
                 label="Start date and time"
                 required

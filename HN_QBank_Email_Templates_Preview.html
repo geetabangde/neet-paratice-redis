@@ -1,0 +1,784 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>HN QBank - All Email Templates Preview &amp; PDF</title>
+<style>
+  @page { size: A4 portrait; margin: 12mm; }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #0f172a; background: #f1f5f9; }
+  .toolbar {
+    position: sticky; top: 0; z-index: 50;
+    background: #04202a; color: #ffffff;
+    padding: 12px 20px; border-bottom: 1px solid #0f3a4a;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    box-shadow: 0 2px 10px rgba(4, 32, 42, 0.18);
+  }
+  .toolbar-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .toolbar-brand { font-weight: 700; font-size: 15px; letter-spacing: 0.02em; }
+  .toolbar-count { font-size: 12px; background: rgba(255,255,255,0.14); padding: 4px 10px; border-radius: 999px; }
+  .toolbar-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .btn {
+    border: 1px solid rgba(255,255,255,0.24); background: rgba(255,255,255,0.08);
+    color: #ffffff; padding: 7px 13px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    cursor: pointer; transition: background 0.15s ease;
+  }
+  .btn:hover { background: rgba(255,255,255,0.18); }
+  .btn.active { background: #0a7e99; border-color: #0a7e99; }
+  .btn-print { background: #ffffff; color: #04202a; border-color: #ffffff; }
+  .btn-print:hover { background: #e2e8f0; }
+  .divider { width: 1px; height: 22px; background: rgba(255,255,255,0.22); margin: 0 2px; }
+
+  .container { max-width: 900px; margin: 24px auto 48px auto; padding: 0 16px; }
+  .cover {
+    background: #ffffff; border: 1px solid #cbd5e1; border-radius: 14px; padding: 28px 28px 24px 28px;
+    margin-bottom: 24px;
+  }
+  .brand { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #0a7e99; margin: 0 0 6px 0; }
+  h1 { font-size: 26px; margin: 0 0 8px 0; color: #04202a; }
+  .sub { font-size: 13px; color: #475569; margin: 0 0 18px 0; line-height: 1.5; }
+  table.toc { width: 100%; border-collapse: collapse; font-size: 12px; }
+  table.toc th { text-align: left; padding: 9px 10px; background: #f1f5f9; border-bottom: 2px solid #cbd5e1; color: #334155; font-size: 11px; text-transform: uppercase; }
+  table.toc td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+  .td-num { font-weight: 700; color: #0f172a; }
+  .td-title { font-weight: 600; color: #0f172a; }
+  .td-subject { color: #334155; }
+  .toc-link { color: #04202a; text-decoration: none; }
+  .toc-link:hover { color: #0a7e99; text-decoration: underline; }
+
+  .email-page { margin-bottom: 28px; scroll-margin-top: 70px; }
+  .meta-bar { border: 1px solid #cbd5e1; border-radius: 12px; padding: 14px 18px; background: #ffffff; margin-bottom: 12px; }
+  .meta-top { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; flex-wrap: wrap; }
+  .meta-title { margin: 0; font-size: 17px; color: #04202a; }
+  .meta-line { margin: 3px 0; font-size: 12px; color: #334155; }
+  .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .pill-admin { background: #e0e7ff; color: #3730a3; }
+  .pill-student { background: #cffafe; color: #155e75; }
+
+  .email-frame-wrap { background: #e2e8f0; border: 1px solid #cbd5e1; border-radius: 14px; padding: 14px; }
+  .email-frame { border-radius: 10px; overflow: hidden; background: #eef6f8; margin: 0 auto; transition: max-width 0.2s ease; }
+  body.mobile-width .email-frame { max-width: 390px; box-shadow: 0 4px 16px rgba(15, 23, 42, 0.14); }
+
+  .plain-text-box { margin-top: 8px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 8px 14px; font-size: 12px; }
+  .plain-text-box summary { cursor: pointer; font-weight: 700; color: #334155; }
+  .plain-text-box pre { margin: 10px 0 4px 0; white-space: pre-wrap; word-break: break-word; font-family: Consolas, monospace; font-size: 12px; color: #1e293b; background: #f8fafc; padding: 10px; border-radius: 6px; }
+  .hidden { display: none !important; }
+
+  @media print {
+    body { background: #ffffff !important; }
+    .no-print, .toolbar { display: none !important; }
+    .container { max-width: none; margin: 0; padding: 0; }
+    .cover { border: none; border-radius: 0; padding: 8px 4px; margin-bottom: 0; }
+    .email-page { page-break-before: always; break-before: page; margin-bottom: 0; }
+    .meta-bar { background: #f8fafc; border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; }
+    .email-frame-wrap { padding: 0; border-radius: 12px; background: #eef6f8; }
+    .email-frame { max-width: none !important; box-shadow: none !important; padding: 10px 0; }
+  }
+</style>
+</head>
+<body>
+  <header class="toolbar no-print">
+    <div class="toolbar-left">
+      <span class="toolbar-brand">HN QBank &middot; Email Templates Preview</span>
+      <span class="toolbar-count">12 Templates (4 Admin &middot; 8 Student)</span>
+    </div>
+    <div class="toolbar-controls">
+      <button type="button" class="btn active" data-filter="All">All (12)</button>
+      <button type="button" class="btn" data-filter="Admin">Admin (4)</button>
+      <button type="button" class="btn" data-filter="Student">Student (8)</button>
+      <span class="divider"></span>
+      <button type="button" class="btn active" id="btn-desktop">Desktop</button>
+      <button type="button" class="btn" id="btn-mobile">Mobile (390px)</button>
+      <span class="divider"></span>
+      <button type="button" class="btn btn-print" onclick="window.print()">Print / Save PDF</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="cover">
+      <p class="brand">HN QBank &middot; Sender: HN QBank &lt;info@hn.askinnovations-dev.com&gt;</p>
+      <h1>Admin &amp; Student Email Templates</h1>
+      <p class="sub">Complete visual preview &amp; printable PDF template of all 12 transactional and notification emails (4 Admin Site + 8 Student Site) configured on HN QBank.</p>
+      <table class="toc">
+        <thead>
+          <tr>
+            <th style="width:42px;">#</th>
+            <th style="width:88px;">Site</th>
+            <th style="width:220px;">Email Template</th>
+            <th>Subject Line</th>
+          </tr>
+        </thead>
+        <tbody>
+      <tr class="toc-row" data-site="Admin">
+        <td class="td-num">1</td>
+        <td><span class="pill pill-admin">Admin</span></td>
+        <td class="td-title"><a href="#email-1" class="toc-link">Forgot Password</a></td>
+        <td class="td-subject">Reset your HN QBank admin password</td>
+      </tr>
+      <tr class="toc-row" data-site="Admin">
+        <td class="td-num">2</td>
+        <td><span class="pill pill-admin">Admin</span></td>
+        <td class="td-title"><a href="#email-2" class="toc-link">Password Changed Security Alert</a></td>
+        <td class="td-subject">Your admin password was changed</td>
+      </tr>
+      <tr class="toc-row" data-site="Admin">
+        <td class="td-num">3</td>
+        <td><span class="pill pill-admin">Admin</span></td>
+        <td class="td-title"><a href="#email-3" class="toc-link">New Admin Account / Welcome Invite</a></td>
+        <td class="td-subject">You have been added as an admin</td>
+      </tr>
+      <tr class="toc-row" data-site="Admin">
+        <td class="td-num">4</td>
+        <td><span class="pill pill-admin">Admin</span></td>
+        <td class="td-title"><a href="#email-4" class="toc-link">Weekly Summary Digest</a></td>
+        <td class="td-subject">Weekly summary: 18 signups, Rs 1,546 revenue, 42 tests taken</td>
+      </tr>
+      <tr class="toc-row" data-site="Student">
+        <td class="td-num">5</td>
+        <td><span class="pill pill-student">Student</span></td>
+        <td class="td-title"><a href="#email-5" class="toc-link">Welcome Email</a></td>
+        <td class="td-subject">Welcome to HN QBank, Meena Sharma!</td>
+      </tr>
+      <tr class="toc-row" data-site="Student">
+        <td class="td-num">6</td>
+        <td><span class="pill pill-student">Student</span></td>
+        <td class="td-title"><a href="#email-6" class="toc-link">Plan Activated / Extended</a></td>
+        <td class="td-subject">Your PRO 3 Months plan is active till 05 Mar 2027</td>
+      </tr>
+      <tr class="toc-row" data-site="Student">
+        <td class="td-num">7</td>
+        <td><span class="pill pill-student">Student</span></td>
+        <td class="td-title"><a href="#email-7" class="toc-link">Single Test Unlocked</a></td>
+        <td class="td-subject">You are in: [Demo] Mini Test 2 - Pharmacology and Microbiology is unlocked</td>
+      </tr>
+      <tr class="toc-row" data-site="Student">
+        <td class="td-num">8</td>
+        <td><span class="pill pill-student">Student</span></td>
+        <td class="td-title"><a href="#email-8" class="toc-link">Payment Receipt</a></td>
+        <td class="td-subject">Payment received: PRO 3 Months, Rs 360</td>
+      </tr>
+      <tr class="toc-row" data-site="Student">
+        <td class="td-num">9</td>
+        <td><span class="pill pill-student">Student</span></td>
+        <td class="td-title"><a href="#email-9" class="toc-link">Payment Pending</a></td>
+        <td class="td-subject">Your payment of Rs 1 is pending</td>
+      </tr>
+      <tr class="toc-row" data-site="Student">
+        <td class="td-num">10</td>
+        <td><span class="pill pill-student">Student</span></td>
+        <td class="td-title"><a href="#email-10" class="toc-link">Payment Failed</a></td>
+        <td class="td-subject">Your payment of Rs 129 did not go through</td>
+      </tr>
+      <tr class="toc-row" data-site="Student">
+        <td class="td-num">11</td>
+        <td><span class="pill pill-student">Student</span></td>
+        <td class="td-title"><a href="#email-11" class="toc-link">Plan Expiring Soon</a></td>
+        <td class="td-subject">Your plan ends in 3 days</td>
+      </tr>
+      <tr class="toc-row" data-site="Student">
+        <td class="td-num">12</td>
+        <td><span class="pill pill-student">Student</span></td>
+        <td class="td-title"><a href="#email-12" class="toc-link">Plan Expired + Renew</a></td>
+        <td class="td-subject">Your plan has ended: renew to keep access</td>
+      </tr></tbody>
+      </table>
+    </section>
+
+    
+  <section id="email-1" class="email-page" data-site="Admin">
+    <div class="meta-bar">
+      <div class="meta-top">
+        <span class="pill pill-admin">Admin Site &middot; #1 of 12</span>
+        <h2 class="meta-title">Forgot Password</h2>
+      </div>
+      <p class="meta-line"><strong>Subject:</strong> Reset your HN QBank admin password</p>
+      <p class="meta-line"><strong>Trigger:</strong> When an admin requests a password reset link on /forgot-password</p>
+    </div>
+    <div class="email-frame-wrap">
+      <div class="email-frame"><div style="background:#eef6f8;padding:24px 12px;"><div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:12px;padding:28px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:22px;color:#1f2937;"><p style="margin:0 0 12px 0;">Hello Super Admin,</p><p style="margin:0 0 12px 0;">Someone asked to reset the password of your HN QBank admin account. To choose a new password, open this link within 30 minutes:</p><p style="margin:0 0 12px 0;"><a href="http://localhost:3001/reset-password#token=sample-one-time-token" style="color:#0a7e99;font-weight:bold;">Choose a new password</a></p><p style="margin:0;">The link works once. If you did not ask for this, ignore this email: your password stays as it is.</p></div></div></div>
+    </div>
+    <details class="plain-text-box no-print">
+      <summary>View Plain-Text Fallback</summary>
+      <pre>Hello Super Admin,
+
+Someone asked to reset the password of your HN QBank admin account. To choose a new password, open this link within 30 minutes:
+
+http://localhost:3001/reset-password#token=sample-one-time-token
+
+The link works once. If you did not ask for this, ignore this email: your password stays as it is.</pre>
+    </details>
+  </section>
+
+  <section id="email-2" class="email-page" data-site="Admin">
+    <div class="meta-bar">
+      <div class="meta-top">
+        <span class="pill pill-admin">Admin Site &middot; #2 of 12</span>
+        <h2 class="meta-title">Password Changed Security Alert</h2>
+      </div>
+      <p class="meta-line"><strong>Subject:</strong> Your admin password was changed</p>
+      <p class="meta-line"><strong>Trigger:</strong> When an admin changes or resets their password</p>
+    </div>
+    <div class="email-frame-wrap">
+      <div class="email-frame"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef6f8;"><tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;font-family:Arial,Helvetica,sans-serif;">
+<tr><td style="background:#04202a;border-radius:12px 12px 0 0;padding:20px 28px;font-size:20px;font-weight:bold;color:#ffffff;">HN QBank Admin</td></tr>
+<tr><td style="padding:28px;">
+<h1 style="margin:0 0 12px 0;font-size:22px;line-height:28px;color:#04202a;">Your admin password was changed</h1>
+<p style="margin:0 0 16px 0;font-size:15px;line-height:22px;color:#1f2937;">Hello Super Admin, the password for your HN QBank admin account was just updated.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:2px solid #04202a;border-bottom:1px solid #e5e7eb;"><tr><td style="padding:10px 0;font-size:14px;line-height:20px;color:#6b7280;width:35%;vertical-align:top;">Action</td><td style="padding:10px 0;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">Changed from Admin Settings</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:35%;vertical-align:top;">When</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">05 Dec 2026, 03:20 PM IST</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:35%;vertical-align:top;">Device</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">Chrome on Windows (127.0.0.1)</td></tr></table>
+<p style="margin:16px 0 0 0;font-size:14px;line-height:21px;color:#4b5563;">All other admin sessions were signed out automatically.</p>
+<div style="margin:20px 0 0 0;padding:14px 16px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;font-size:14px;line-height:21px;color:#991b1b;">
+<strong>If this wasn't you:</strong> Reset your password immediately and click <strong>Sign out of all devices</strong> in Admin settings.
+</div>
+<p style="margin:20px 0 0 0;">
+<a href="http://localhost:3001/forgot-password" style="display:inline-block;background:#0a7e99;color:#ffffff;text-decoration:none;font-size:14px;font-weight:bold;padding:11px 22px;border-radius:999px;margin-right:10px;">Reset password</a>
+<a href="http://localhost:3001/settings" style="display:inline-block;border:1px solid #0a7e99;color:#0a7e99;text-decoration:none;font-size:14px;font-weight:bold;padding:10px 20px;border-radius:999px;">Sign out of all devices</a>
+</p>
+<p style="margin:24px 0 0 0;font-size:15px;line-height:22px;color:#1f2937;">Team HN QBank</p>
+</td></tr>
+<tr><td style="padding:16px 28px;border-top:1px solid #e5e7eb;font-size:12px;line-height:18px;color:#6b7280;">Security alert for your HN QBank admin account.</td></tr>
+</table>
+</td></tr></table></div>
+    </div>
+    <details class="plain-text-box no-print">
+      <summary>View Plain-Text Fallback</summary>
+      <pre>Hello Super Admin,
+
+The password for your HN QBank admin account was just changed.
+
+Action: Changed from Admin Settings
+When: 05 Dec 2026, 03:20 PM IST
+Device: Chrome on Windows (127.0.0.1)
+
+All other admin sessions were signed out automatically.
+
+If this wasn&#39;t you, reset your password immediately and use &quot;Sign out of all devices&quot; in Admin settings:
+Reset password: http://localhost:3001/forgot-password
+Sign out of all devices: http://localhost:3001/settings
+
+Team HN QBank</pre>
+    </details>
+  </section>
+
+  <section id="email-3" class="email-page" data-site="Admin">
+    <div class="meta-bar">
+      <div class="meta-top">
+        <span class="pill pill-admin">Admin Site &middot; #3 of 12</span>
+        <h2 class="meta-title">New Admin Account / Welcome Invite</h2>
+      </div>
+      <p class="meta-line"><strong>Subject:</strong> You have been added as an admin</p>
+      <p class="meta-line"><strong>Trigger:</strong> When a super admin adds a new admin in Settings</p>
+    </div>
+    <div class="email-frame-wrap">
+      <div class="email-frame"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef6f8;"><tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;font-family:Arial,Helvetica,sans-serif;">
+<tr><td style="background:#04202a;border-radius:12px 12px 0 0;padding:20px 28px;font-size:20px;font-weight:bold;color:#ffffff;">HN QBank Admin</td></tr>
+<tr><td style="padding:28px;">
+<h1 style="margin:0 0 12px 0;font-size:22px;line-height:28px;color:#04202a;">Welcome to HN QBank Admin</h1>
+<p style="margin:0 0 16px 0;font-size:15px;line-height:22px;color:#1f2937;">Hello Riya Verma, you have been added as an admin on HN QBank.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:2px solid #04202a;border-bottom:1px solid #e5e7eb;"><tr><td style="padding:10px 0;font-size:14px;line-height:20px;color:#6b7280;width:35%;vertical-align:top;">Name</td><td style="padding:10px 0;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">Riya Verma</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:35%;vertical-align:top;">Added by</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">Super Admin</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:35%;vertical-align:top;">Admin panel</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">http://localhost:3001/login</td></tr></table>
+<p style="margin:16px 0 0 0;font-size:14px;line-height:21px;color:#4b5563;">Use the button below to set your password (this one-time link works for 24 hours), then sign in to the admin panel.</p>
+<p style="margin:20px 0 0 0;">
+<a href="http://localhost:3001/reset-password#token=sample-invite-token" style="display:inline-block;background:#0a7e99;color:#ffffff;text-decoration:none;font-size:14px;font-weight:bold;padding:11px 22px;border-radius:999px;margin-right:10px;">Set your password</a>
+<a href="http://localhost:3001/login" style="display:inline-block;border:1px solid #0a7e99;color:#0a7e99;text-decoration:none;font-size:14px;font-weight:bold;padding:10px 20px;border-radius:999px;">Open admin panel</a>
+</p>
+<p style="margin:24px 0 0 0;font-size:15px;line-height:22px;color:#1f2937;">Team HN QBank</p>
+</td></tr>
+<tr><td style="padding:16px 28px;border-top:1px solid #e5e7eb;font-size:12px;line-height:18px;color:#6b7280;">You are receiving this email because an admin account was created for you on HN QBank.</td></tr>
+</table>
+</td></tr></table></div>
+    </div>
+    <details class="plain-text-box no-print">
+      <summary>View Plain-Text Fallback</summary>
+      <pre>Hello Riya Verma,
+
+You have been added as an admin on HN QBank.
+
+Name: Riya Verma
+Added by: Super Admin
+Admin panel: http://localhost:3001/login
+
+Set your password using this one-time link (valid for 24 hours):
+http://localhost:3001/reset-password#token=sample-invite-token
+
+After setting your password, sign in at: http://localhost:3001/login
+
+Team HN QBank</pre>
+    </details>
+  </section>
+
+  <section id="email-4" class="email-page" data-site="Admin">
+    <div class="meta-bar">
+      <div class="meta-top">
+        <span class="pill pill-admin">Admin Site &middot; #4 of 12</span>
+        <h2 class="meta-title">Weekly Summary Digest</h2>
+      </div>
+      <p class="meta-line"><strong>Subject:</strong> Weekly summary: 18 signups, Rs 1,546 revenue, 42 tests taken</p>
+      <p class="meta-line"><strong>Trigger:</strong> Sent automatically once per week for the previous Mon-Sun period</p>
+    </div>
+    <div class="email-frame-wrap">
+      <div class="email-frame"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef6f8;"><tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;font-family:Arial,Helvetica,sans-serif;">
+<tr><td style="background:#04202a;border-radius:12px 12px 0 0;padding:20px 28px;font-size:20px;font-weight:bold;color:#ffffff;">HN QBank Admin</td></tr>
+<tr><td style="padding:28px;">
+<h1 style="margin:0 0 12px 0;font-size:22px;line-height:28px;color:#04202a;">Weekly summary</h1>
+<p style="margin:0 0 16px 0;font-size:15px;line-height:22px;color:#1f2937;">Hello Super Admin, here is your HN QBank summary for <strong>23 Nov 2026 - 29 Nov 2026</strong>.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:2px solid #04202a;border-bottom:1px solid #e5e7eb;"><tr><td style="padding:10px 0;font-size:14px;line-height:20px;color:#6b7280;width:35%;vertical-align:top;">Period</td><td style="padding:10px 0;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">23 Nov 2026 - 29 Nov 2026</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:35%;vertical-align:top;">New signups</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">18</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:35%;vertical-align:top;">Payments</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">7 (₹1,546)</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:35%;vertical-align:top;">Failed payments</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">1 (₹129)</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:35%;vertical-align:top;">Tests attempted</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">42</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:35%;vertical-align:top;">New questions added</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">55 (25 QBank, 30 Test Series)</td></tr></table>
+<p style="margin:20px 0 0 0;">
+<a href="http://localhost:3001/analytics" style="display:inline-block;background:#0a7e99;color:#ffffff;text-decoration:none;font-size:14px;font-weight:bold;padding:11px 22px;border-radius:999px;margin-right:10px;">Open Analytics</a>
+<a href="http://localhost:3001/payments" style="display:inline-block;border:1px solid #0a7e99;color:#0a7e99;text-decoration:none;font-size:14px;font-weight:bold;padding:10px 20px;border-radius:999px;">View Payments</a>
+</p>
+<p style="margin:24px 0 0 0;font-size:15px;line-height:22px;color:#1f2937;">Team HN QBank</p>
+</td></tr>
+<tr><td style="padding:16px 28px;border-top:1px solid #e5e7eb;font-size:12px;line-height:18px;color:#6b7280;">Weekly admin summary from HN QBank.</td></tr>
+</table>
+</td></tr></table></div>
+    </div>
+    <details class="plain-text-box no-print">
+      <summary>View Plain-Text Fallback</summary>
+      <pre>Hello Super Admin,
+
+Here is your HN QBank weekly summary for 23 Nov 2026 - 29 Nov 2026:
+
+Period: 23 Nov 2026 - 29 Nov 2026
+New signups: 18
+Payments: 7 (₹1,546)
+Failed payments: 1 (₹129)
+Tests attempted: 42
+New questions added: 55 (25 QBank, 30 Test Series)
+
+Open Analytics: http://localhost:3001/analytics
+View Payments: http://localhost:3001/payments
+
+Team HN QBank</pre>
+    </details>
+  </section>
+
+  <section id="email-5" class="email-page" data-site="Student">
+    <div class="meta-bar">
+      <div class="meta-top">
+        <span class="pill pill-student">Student Site &middot; #5 of 12</span>
+        <h2 class="meta-title">Welcome Email</h2>
+      </div>
+      <p class="meta-line"><strong>Subject:</strong> Welcome to HN QBank, Meena Sharma!</p>
+      <p class="meta-line"><strong>Trigger:</strong> When a new student signs up (via Signup or Instant Free Trial)</p>
+    </div>
+    <div class="email-frame-wrap">
+      <div class="email-frame"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef6f8;"><tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;font-family:Arial,Helvetica,sans-serif;">
+<tr><td style="background:#04202a;border-radius:12px 12px 0 0;padding:20px 28px;font-size:20px;font-weight:bold;color:#ffffff;">HN QBank</td></tr>
+<tr><td style="padding:28px;">
+<h1 style="margin:0 0 12px 0;font-size:22px;line-height:28px;color:#04202a;">Welcome, Meena Sharma!</h1>
+<p style="margin:0 0 20px 0;font-size:15px;line-height:22px;color:#1f2937;">Your HN QBank account is ready. Here is what you can do now:</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:0 0 12px 0;font-size:15px;line-height:22px;color:#1f2937;"><strong style="color:#0a7e99;">QBank</strong><br>Practise MCQs topic by topic. You see the right answer and the explanation as you go, and you can bookmark questions to come back to.</td></tr><tr><td style="padding:0 0 12px 0;font-size:15px;line-height:22px;color:#1f2937;"><strong style="color:#0a7e99;">Test Series</strong><br>Take full-length tests with a timer and negative marking, then review every answer and see where you stand on the leaderboard.</td></tr><tr><td style="padding:0 0 12px 0;font-size:15px;line-height:22px;color:#1f2937;"><strong style="color:#0a7e99;">Custom Module</strong><br>Build your own practice set from the topics you choose, and practise the questions of your past tests again.</td></tr></table>
+<p style="margin:20px 0 0 0;"><a href="http://localhost:3000/dashboard" style="display:inline-block;background:#0a7e99;color:#ffffff;text-decoration:none;font-size:15px;font-weight:bold;padding:12px 28px;border-radius:999px;">Open my dashboard</a></p>
+<p style="margin:20px 0 0 0;font-size:14px;line-height:21px;color:#4b5563;">You can log in any time with your mobile number and an OTP. If you like, set a password under Profile and use that instead.</p>
+<p style="margin:24px 0 0 0;font-size:14px;line-height:21px;color:#4b5563;">Need help? Write to us at <a href="mailto:info@hn.askinnovations-dev.com" style="color:#0a7e99;">info@hn.askinnovations-dev.com</a>.</p>
+<p style="margin:24px 0 0 0;font-size:15px;line-height:22px;color:#1f2937;">Happy practising,<br>Team HN QBank</p>
+</td></tr>
+<tr><td style="padding:16px 28px;border-top:1px solid #e5e7eb;font-size:12px;line-height:18px;color:#6b7280;">You are receiving this email because an account was created with this address on HN QBank.</td></tr>
+</table>
+</td></tr></table></div>
+    </div>
+    <details class="plain-text-box no-print">
+      <summary>View Plain-Text Fallback</summary>
+      <pre>Hi Meena Sharma,
+
+Welcome to HN QBank! Your account is ready.
+
+What you can do now:
+- QBank: Practise MCQs topic by topic. You see the right answer and the explanation as you go, and you can bookmark questions to come back to.
+- Test Series: Take full-length tests with a timer and negative marking, then review every answer and see where you stand on the leaderboard.
+- Custom Module: Build your own practice set from the topics you choose, and practise the questions of your past tests again.
+
+Start here: http://localhost:3000/dashboard
+
+You can log in any time with your mobile number and an OTP. If you like, set a password under Profile and use that instead.
+
+Need help? Write to us at info@hn.askinnovations-dev.com.
+
+Happy practising,
+Team HN QBank
+
+You are receiving this email because an account was created with this address on HN QBank.</pre>
+    </details>
+  </section>
+
+  <section id="email-6" class="email-page" data-site="Student">
+    <div class="meta-bar">
+      <div class="meta-top">
+        <span class="pill pill-student">Student Site &middot; #6 of 12</span>
+        <h2 class="meta-title">Plan Activated / Extended</h2>
+      </div>
+      <p class="meta-line"><strong>Subject:</strong> Your PRO 3 Months plan is active till 05 Mar 2027</p>
+      <p class="meta-line"><strong>Trigger:</strong> When a PRO plan is activated or extended (PayU, Demo, or Admin assignment)</p>
+    </div>
+    <div class="email-frame-wrap">
+      <div class="email-frame"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef6f8;"><tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;font-family:Arial,Helvetica,sans-serif;">
+<tr><td style="background:#04202a;border-radius:12px 12px 0 0;padding:20px 28px;font-size:20px;font-weight:bold;color:#ffffff;">HN QBank</td></tr>
+<tr><td style="padding:28px;">
+<h1 style="margin:0 0 12px 0;font-size:22px;line-height:28px;color:#04202a;">Your plan is active</h1>
+<p style="margin:0 0 16px 0;font-size:15px;line-height:22px;color:#1f2937;">Hi Meena Sharma, your PRO 3 Months plan is now active.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:2px solid #04202a;border-bottom:1px solid #e5e7eb;"><tr><td style="padding:10px 0;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Plan</td><td style="padding:10px 0;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">PRO 3 Months</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Starts</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">05 Dec 2026</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Valid until</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">05 Mar 2027</td></tr></table>
+<p style="margin:20px 0 8px 0;font-size:15px;line-height:22px;font-weight:bold;color:#04202a;">What you get</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="width:22px;vertical-align:top;padding:0 0 8px 0;font-size:15px;line-height:22px;color:#0a7e99;">&#10003;</td><td style="padding:0 0 8px 0;font-size:15px;line-height:22px;color:#1f2937;">Full access to QBank and Test Series</td></tr><tr><td style="width:22px;vertical-align:top;padding:0 0 8px 0;font-size:15px;line-height:22px;color:#0a7e99;">&#10003;</td><td style="padding:0 0 8px 0;font-size:15px;line-height:22px;color:#1f2937;">Every test unlocked, free or not</td></tr><tr><td style="width:22px;vertical-align:top;padding:0 0 8px 0;font-size:15px;line-height:22px;color:#0a7e99;">&#10003;</td><td style="padding:0 0 8px 0;font-size:15px;line-height:22px;color:#1f2937;">Valid for 3 months</td></tr></table>
+<p style="margin:20px 0 0 0;"><a href="http://localhost:3000/dashboard" style="display:inline-block;background:#0a7e99;color:#ffffff;text-decoration:none;font-size:15px;font-weight:bold;padding:12px 28px;border-radius:999px;">Start practising</a></p>
+<p style="margin:24px 0 0 0;font-size:14px;line-height:21px;color:#4b5563;">Questions about your plan? Write to us at <a href="mailto:info@hn.askinnovations-dev.com" style="color:#0a7e99;">info@hn.askinnovations-dev.com</a>.</p>
+<p style="margin:24px 0 0 0;font-size:15px;line-height:22px;color:#1f2937;">Happy practising,<br>Team HN QBank</p>
+</td></tr>
+<tr><td style="padding:16px 28px;border-top:1px solid #e5e7eb;font-size:12px;line-height:18px;color:#6b7280;">You are receiving this email because a plan was started or extended on your HN QBank account.</td></tr>
+</table>
+</td></tr></table></div>
+    </div>
+    <details class="plain-text-box no-print">
+      <summary>View Plain-Text Fallback</summary>
+      <pre>Hi Meena Sharma,
+
+Your PRO 3 Months plan is now active.
+
+Plan: PRO 3 Months
+Starts: 05 Dec 2026
+Valid until: 05 Mar 2027
+
+What you get:
+- Full access to QBank and Test Series
+- Every test unlocked, free or not
+- Valid for 3 months
+
+Start practising: http://localhost:3000/dashboard
+
+Questions about your plan? Write to us at info@hn.askinnovations-dev.com.
+
+Happy practising,
+Team HN QBank</pre>
+    </details>
+  </section>
+
+  <section id="email-7" class="email-page" data-site="Student">
+    <div class="meta-bar">
+      <div class="meta-top">
+        <span class="pill pill-student">Student Site &middot; #7 of 12</span>
+        <h2 class="meta-title">Single Test Unlocked</h2>
+      </div>
+      <p class="meta-line"><strong>Subject:</strong> You are in: [Demo] Mini Test 2 - Pharmacology and Microbiology is unlocked</p>
+      <p class="meta-line"><strong>Trigger:</strong> When a student purchases/unlocks a single Mini or Subject test</p>
+    </div>
+    <div class="email-frame-wrap">
+      <div class="email-frame"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef6f8;"><tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;font-family:Arial,Helvetica,sans-serif;">
+<tr><td style="background:#04202a;border-radius:12px 12px 0 0;padding:20px 28px;font-size:20px;font-weight:bold;color:#ffffff;">HN QBank</td></tr>
+<tr><td style="padding:28px;">
+<h1 style="margin:0 0 12px 0;font-size:22px;line-height:28px;color:#04202a;">Your test is unlocked</h1>
+<p style="margin:0 0 16px 0;font-size:15px;line-height:22px;color:#1f2937;">Hi Meena Sharma, <strong>[Demo] Mini Test 2 - Pharmacology and Microbiology</strong> is now unlocked for you.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:2px solid #04202a;border-bottom:1px solid #e5e7eb;"><tr><td style="padding:10px 0;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Test</td><td style="padding:10px 0;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">[Demo] Mini Test 2 - Pharmacology and Microbiology</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Schedule</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">05 Dec 2026, 09:00 AM to 31 Dec 2026, 11:59 PM</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Duration</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">60 mins</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Marks</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">200 marks (50 MCQs × 4)</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Negative marking</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">-1 per wrong answer (1/4)</td></tr></table>
+<p style="margin:20px 0 0 0;"><a href="http://localhost:3000/dashboard/tests/12/instructions" style="display:inline-block;background:#0a7e99;color:#ffffff;text-decoration:none;font-size:15px;font-weight:bold;padding:12px 28px;border-radius:999px;">Read instructions &amp; start</a></p>
+<p style="margin:24px 0 0 0;font-size:14px;line-height:21px;color:#4b5563;">Questions? Write to us at <a href="mailto:info@hn.askinnovations-dev.com" style="color:#0a7e99;">info@hn.askinnovations-dev.com</a>.</p>
+<p style="margin:24px 0 0 0;font-size:15px;line-height:22px;color:#1f2937;">Best of luck,<br>Team HN QBank</p>
+</td></tr>
+<tr><td style="padding:16px 28px;border-top:1px solid #e5e7eb;font-size:12px;line-height:18px;color:#6b7280;">You are receiving this email because you unlocked a test on your HN QBank account.</td></tr>
+</table>
+</td></tr></table></div>
+    </div>
+    <details class="plain-text-box no-print">
+      <summary>View Plain-Text Fallback</summary>
+      <pre>Hi Meena Sharma,
+
+Your test &quot;[Demo] Mini Test 2 - Pharmacology and Microbiology&quot; is now unlocked. You can review the instructions and take it during the scheduled window.
+
+Test: [Demo] Mini Test 2 - Pharmacology and Microbiology
+Schedule: 05 Dec 2026, 09:00 AM to 31 Dec 2026, 11:59 PM
+Duration: 60 mins
+Marks: 200 marks (50 MCQs × 4)
+Negative marking: -1 per wrong answer (1/4)
+
+Instructions &amp; start test: http://localhost:3000/dashboard/tests/12/instructions
+
+Questions? Write to us at info@hn.askinnovations-dev.com.
+
+Best of luck,
+Team HN QBank</pre>
+    </details>
+  </section>
+
+  <section id="email-8" class="email-page" data-site="Student">
+    <div class="meta-bar">
+      <div class="meta-top">
+        <span class="pill pill-student">Student Site &middot; #8 of 12</span>
+        <h2 class="meta-title">Payment Receipt</h2>
+      </div>
+      <p class="meta-line"><strong>Subject:</strong> Payment received: PRO 3 Months, Rs 360</p>
+      <p class="meta-line"><strong>Trigger:</strong> When a PayU online payment succeeds (PAYMENT_MODE=payu)</p>
+    </div>
+    <div class="email-frame-wrap">
+      <div class="email-frame"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef6f8;"><tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;font-family:Arial,Helvetica,sans-serif;">
+<tr><td style="background:#04202a;border-radius:12px 12px 0 0;padding:20px 28px;font-size:20px;font-weight:bold;color:#ffffff;">HN QBank</td></tr>
+<tr><td style="padding:28px;">
+<h1 style="margin:0 0 12px 0;font-size:22px;line-height:28px;color:#04202a;">Payment received</h1>
+<p style="margin:0 0 16px 0;font-size:15px;line-height:22px;color:#1f2937;">Thank you, Meena Sharma! We have received your payment. Your receipt:</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:2px solid #04202a;border-bottom:1px solid #e5e7eb;"><tr><td style="padding:10px 0;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Receipt number</td><td style="padding:10px 0;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">HN-2026-000042</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Date</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">05 Dec 2026</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Item</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">PRO 3 Months</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Amount paid</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">₹360</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Validity</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">Valid until 05 Mar 2027</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">PayU payment ID</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">403993715532018888</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Order ID</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">HNMI928374AABBCC</td></tr></table>
+<p style="margin:20px 0 0 0;"><a href="http://localhost:3000/dashboard" style="display:inline-block;background:#0a7e99;color:#ffffff;text-decoration:none;font-size:15px;font-weight:bold;padding:12px 28px;border-radius:999px;">Open my dashboard</a></p>
+<p style="margin:24px 0 0 0;font-size:14px;line-height:21px;color:#4b5563;">Questions about this payment? Write to us at <a href="mailto:info@hn.askinnovations-dev.com" style="color:#0a7e99;">info@hn.askinnovations-dev.com</a> and quote the receipt number.</p>
+<p style="margin:24px 0 0 0;font-size:15px;line-height:22px;color:#1f2937;">Team HN QBank</p>
+</td></tr>
+<tr><td style="padding:16px 28px;border-top:1px solid #e5e7eb;font-size:12px;line-height:18px;color:#6b7280;">Please keep this email as your receipt for this payment.</td></tr>
+</table>
+</td></tr></table></div>
+    </div>
+    <details class="plain-text-box no-print">
+      <summary>View Plain-Text Fallback</summary>
+      <pre>Hi Meena Sharma,
+
+Thank you! We have received your payment.
+
+Receipt number: HN-2026-000042
+Date: 05 Dec 2026
+Item: PRO 3 Months
+Amount paid: ₹360
+Validity: Valid until 05 Mar 2027
+PayU payment ID: 403993715532018888
+Order ID: HNMI928374AABBCC
+
+Open your dashboard: http://localhost:3000/dashboard
+
+Questions about this payment? Write to us at info@hn.askinnovations-dev.com and quote the receipt number.
+
+Please keep this email as your receipt.
+
+Team HN QBank</pre>
+    </details>
+  </section>
+
+  <section id="email-9" class="email-page" data-site="Student">
+    <div class="meta-bar">
+      <div class="meta-top">
+        <span class="pill pill-student">Student Site &middot; #9 of 12</span>
+        <h2 class="meta-title">Payment Pending</h2>
+      </div>
+      <p class="meta-line"><strong>Subject:</strong> Your payment of Rs 1 is pending</p>
+      <p class="meta-line"><strong>Trigger:</strong> When PayU reports a bank/UPI delay (pending) for a checkout</p>
+    </div>
+    <div class="email-frame-wrap">
+      <div class="email-frame"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef6f8;"><tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;font-family:Arial,Helvetica,sans-serif;">
+<tr><td style="background:#04202a;border-radius:12px 12px 0 0;padding:20px 28px;font-size:20px;font-weight:bold;color:#ffffff;">HN QBank</td></tr>
+<tr><td style="padding:28px;">
+<h1 style="margin:0 0 12px 0;font-size:22px;line-height:28px;color:#b45309;">Your payment is pending</h1>
+<p style="margin:0 0 16px 0;font-size:15px;line-height:22px;color:#1f2937;">Hi Meena Sharma, your payment of ₹1 for [Demo] Mini Test 2 - Pharmacology and Microbiology is pending: PayU has not confirmed it yet. This can take a little while when a bank or UPI is slow.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:2px solid #04202a;border-bottom:1px solid #e5e7eb;"><tr><td style="padding:10px 0;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Item</td><td style="padding:10px 0;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">Test: [Demo] Mini Test 2 - Pharmacology and Microbiology</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Amount</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">₹1</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Order ID</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">HNMI928374PENDING</td></tr></table>
+<p style="margin:16px 0 0 0;font-size:15px;line-height:22px;color:#1f2937;">As soon as PayU confirms the payment we will email you a receipt, and the test opens then. Please do not pay again until you hear from us.</p>
+<p style="margin:20px 0 0 0;"><a href="http://localhost:3000/dashboard" style="display:inline-block;background:#0a7e99;color:#ffffff;text-decoration:none;font-size:15px;font-weight:bold;padding:12px 28px;border-radius:999px;">Open my dashboard</a></p>
+<p style="margin:24px 0 0 0;font-size:14px;line-height:21px;color:#4b5563;">If money was deducted from your account, please write to us at <a href="mailto:info@hn.askinnovations-dev.com" style="color:#0a7e99;">info@hn.askinnovations-dev.com</a> and quote the order ID above.</p>
+<p style="margin:24px 0 0 0;font-size:15px;line-height:22px;color:#1f2937;">Team HN QBank</p>
+</td></tr>
+<tr><td style="padding:16px 28px;border-top:1px solid #e5e7eb;font-size:12px;line-height:18px;color:#6b7280;">You are receiving this email because a payment was started with your HN QBank account.</td></tr>
+</table>
+</td></tr></table></div>
+    </div>
+    <details class="plain-text-box no-print">
+      <summary>View Plain-Text Fallback</summary>
+      <pre>Hi Meena Sharma,
+
+Your payment of ₹1 for [Demo] Mini Test 2 - Pharmacology and Microbiology is pending: PayU has not confirmed it yet. This can take a little while when a bank or UPI is slow.
+
+Item: Test: [Demo] Mini Test 2 - Pharmacology and Microbiology
+Amount: ₹1
+Order ID: HNMI928374PENDING
+
+As soon as PayU confirms the payment we will email you a receipt, and the test opens then. Please do not pay again until you hear from us.
+Your dashboard: http://localhost:3000/dashboard
+
+If money was deducted from your account, please write to us at info@hn.askinnovations-dev.com and quote the order ID below.
+
+Team HN QBank</pre>
+    </details>
+  </section>
+
+  <section id="email-10" class="email-page" data-site="Student">
+    <div class="meta-bar">
+      <div class="meta-top">
+        <span class="pill pill-student">Student Site &middot; #10 of 12</span>
+        <h2 class="meta-title">Payment Failed</h2>
+      </div>
+      <p class="meta-line"><strong>Subject:</strong> Your payment of Rs 129 did not go through</p>
+      <p class="meta-line"><strong>Trigger:</strong> When a PayU online payment fails</p>
+    </div>
+    <div class="email-frame-wrap">
+      <div class="email-frame"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef6f8;"><tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;font-family:Arial,Helvetica,sans-serif;">
+<tr><td style="background:#04202a;border-radius:12px 12px 0 0;padding:20px 28px;font-size:20px;font-weight:bold;color:#ffffff;">HN QBank</td></tr>
+<tr><td style="padding:28px;">
+<h1 style="margin:0 0 12px 0;font-size:22px;line-height:28px;color:#b91c1c;">Your payment did not go through</h1>
+<p style="margin:0 0 16px 0;font-size:15px;line-height:22px;color:#1f2937;">Hi Meena Sharma, your payment of ₹129 for PRO 1 Month did not go through, so your plan was not started.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:2px solid #04202a;border-bottom:1px solid #e5e7eb;"><tr><td style="padding:10px 0;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Item</td><td style="padding:10px 0;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">PRO 1 Month</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Amount</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">₹129</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Reason given</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">Transaction declined by issuing bank.</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Order ID</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">HNMI928374FAILED</td></tr></table>
+<p style="margin:16px 0 0 0;font-size:15px;line-height:22px;color:#1f2937;">You can try again whenever you like.</p>
+<p style="margin:20px 0 0 0;"><a href="http://localhost:3000/dashboard/plans" style="display:inline-block;background:#0a7e99;color:#ffffff;text-decoration:none;font-size:15px;font-weight:bold;padding:12px 28px;border-radius:999px;">Try again</a></p>
+<p style="margin:24px 0 0 0;font-size:14px;line-height:21px;color:#4b5563;">If money was deducted from your account, please write to us at <a href="mailto:info@hn.askinnovations-dev.com" style="color:#0a7e99;">info@hn.askinnovations-dev.com</a> and quote the order ID above.</p>
+<p style="margin:24px 0 0 0;font-size:15px;line-height:22px;color:#1f2937;">Team HN QBank</p>
+</td></tr>
+<tr><td style="padding:16px 28px;border-top:1px solid #e5e7eb;font-size:12px;line-height:18px;color:#6b7280;">You are receiving this email because a payment was started with your HN QBank account.</td></tr>
+</table>
+</td></tr></table></div>
+    </div>
+    <details class="plain-text-box no-print">
+      <summary>View Plain-Text Fallback</summary>
+      <pre>Hi Meena Sharma,
+
+Your payment of ₹129 for PRO 1 Month did not go through, so your plan was not started.
+
+Item: PRO 1 Month
+Amount: ₹129
+Reason given: Transaction declined by issuing bank.
+Order ID: HNMI928374FAILED
+
+You can try again whenever you like.
+Try again: http://localhost:3000/dashboard/plans
+
+If money was deducted from your account, please write to us at info@hn.askinnovations-dev.com and quote the order ID below.
+
+Team HN QBank</pre>
+    </details>
+  </section>
+
+  <section id="email-11" class="email-page" data-site="Student">
+    <div class="meta-bar">
+      <div class="meta-top">
+        <span class="pill pill-student">Student Site &middot; #11 of 12</span>
+        <h2 class="meta-title">Plan Expiring Soon</h2>
+      </div>
+      <p class="meta-line"><strong>Subject:</strong> Your plan ends in 3 days</p>
+      <p class="meta-line"><strong>Trigger:</strong> Automated hourly reminder when PRO plan ends within 7 days or 3 days</p>
+    </div>
+    <div class="email-frame-wrap">
+      <div class="email-frame"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef6f8;"><tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;font-family:Arial,Helvetica,sans-serif;">
+<tr><td style="background:#04202a;border-radius:12px 12px 0 0;padding:20px 28px;font-size:20px;font-weight:bold;color:#ffffff;">HN QBank</td></tr>
+<tr><td style="padding:28px;">
+<h1 style="margin:0 0 12px 0;font-size:22px;line-height:28px;color:#b45309;">Your plan ends in 3 days</h1>
+<p style="margin:0 0 16px 0;font-size:15px;line-height:22px;color:#1f2937;">Hi Meena Sharma, your PRO 1 Month plan ends in 3 days, on 08 Dec 2026.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:2px solid #04202a;border-bottom:1px solid #e5e7eb;"><tr><td style="padding:10px 0;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Plan</td><td style="padding:10px 0;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">PRO 1 Month</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Time left</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">3 days</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Last day</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">08 Dec 2026</td></tr></table>
+<p style="margin:20px 0 8px 0;font-size:15px;line-height:22px;font-weight:bold;color:#04202a;">When your plan ends</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="width:18px;vertical-align:top;padding:0 0 8px 0;font-size:15px;line-height:22px;color:#b45309;">&bull;</td><td style="padding:0 0 8px 0;font-size:15px;line-height:22px;color:#1f2937;">Paid QBank modules, and the Mini and Subject tests (with the answer review and leaderboard of the ones you have taken), close.</td></tr><tr><td style="width:18px;vertical-align:top;padding:0 0 8px 0;font-size:15px;line-height:22px;color:#b45309;">&bull;</td><td style="padding:0 0 8px 0;font-size:15px;line-height:22px;color:#1f2937;">Free modules and Grand tests stay open, and so do tests you unlocked one by one.</td></tr></table>
+<p style="margin:8px 0 0 0;font-size:15px;line-height:22px;color:#1f2937;">Renew with the same plan before it ends and the new months are added after your current last day, so you lose no days.</p>
+<p style="margin:20px 0 0 0;"><a href="http://localhost:3000/dashboard/plans" style="display:inline-block;background:#0a7e99;color:#ffffff;text-decoration:none;font-size:15px;font-weight:bold;padding:12px 28px;border-radius:999px;">Renew my plan</a></p>
+<p style="margin:24px 0 0 0;font-size:14px;line-height:21px;color:#4b5563;">Questions? Write to us at <a href="mailto:info@hn.askinnovations-dev.com" style="color:#0a7e99;">info@hn.askinnovations-dev.com</a>.</p>
+<p style="margin:24px 0 0 0;font-size:15px;line-height:22px;color:#1f2937;">Team HN QBank</p>
+</td></tr>
+<tr><td style="padding:16px 28px;border-top:1px solid #e5e7eb;font-size:12px;line-height:18px;color:#6b7280;">You are receiving this email because the plan on your HN QBank account ends soon.</td></tr>
+</table>
+</td></tr></table></div>
+    </div>
+    <details class="plain-text-box no-print">
+      <summary>View Plain-Text Fallback</summary>
+      <pre>Hi Meena Sharma,
+
+Your PRO 1 Month plan ends in 3 days, on 08 Dec 2026.
+
+Plan: PRO 1 Month
+Time left: 3 days
+Last day: 08 Dec 2026
+
+When your plan ends:
+- Paid QBank modules, and the Mini and Subject tests (with the answer review and leaderboard of the ones you have taken), close.
+- Free modules and Grand tests stay open, and so do tests you unlocked one by one.
+
+Renew with the same plan before it ends and the new months are added after your current last day, so you lose no days.
+Renew my plan: http://localhost:3000/dashboard/plans
+
+Questions? Write to us at info@hn.askinnovations-dev.com.
+
+Team HN QBank</pre>
+    </details>
+  </section>
+
+  <section id="email-12" class="email-page" data-site="Student">
+    <div class="meta-bar">
+      <div class="meta-top">
+        <span class="pill pill-student">Student Site &middot; #12 of 12</span>
+        <h2 class="meta-title">Plan Expired + Renew</h2>
+      </div>
+      <p class="meta-line"><strong>Subject:</strong> Your plan has ended: renew to keep access</p>
+      <p class="meta-line"><strong>Trigger:</strong> Automated reminder once PRO plan has expired</p>
+    </div>
+    <div class="email-frame-wrap">
+      <div class="email-frame"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef6f8;"><tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;font-family:Arial,Helvetica,sans-serif;">
+<tr><td style="background:#04202a;border-radius:12px 12px 0 0;padding:20px 28px;font-size:20px;font-weight:bold;color:#ffffff;">HN QBank</td></tr>
+<tr><td style="padding:28px;">
+<h1 style="margin:0 0 12px 0;font-size:22px;line-height:28px;color:#b91c1c;">Your plan has ended</h1>
+<p style="margin:0 0 16px 0;font-size:15px;line-height:22px;color:#1f2937;">Hi Meena Sharma, your PRO 1 Month plan ended on 04 Dec 2026.</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:2px solid #04202a;border-bottom:1px solid #e5e7eb;"><tr><td style="padding:10px 0;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Plan</td><td style="padding:10px 0;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">PRO 1 Month</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Status</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">Expired</td></tr><tr><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#6b7280;width:40%;vertical-align:top;">Ended on</td><td style="padding:10px 0;border-top:1px solid #e5e7eb;font-size:14px;line-height:20px;color:#111827;font-weight:bold;vertical-align:top;word-break:break-word;">04 Dec 2026</td></tr></table>
+<p style="margin:20px 0 8px 0;font-size:15px;line-height:22px;font-weight:bold;color:#04202a;">What is closed now</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="width:18px;vertical-align:top;padding:0 0 8px 0;font-size:15px;line-height:22px;color:#b91c1c;">&bull;</td><td style="padding:0 0 8px 0;font-size:15px;line-height:22px;color:#1f2937;">Paid QBank modules are now locked.</td></tr><tr><td style="width:18px;vertical-align:top;padding:0 0 8px 0;font-size:15px;line-height:22px;color:#b91c1c;">&bull;</td><td style="padding:0 0 8px 0;font-size:15px;line-height:22px;color:#1f2937;">Mini and Subject tests (including answer reviews and leaderboards of past attempts) are now closed.</td></tr><tr><td style="width:18px;vertical-align:top;padding:0 0 8px 0;font-size:15px;line-height:22px;color:#b91c1c;">&bull;</td><td style="padding:0 0 8px 0;font-size:15px;line-height:22px;color:#1f2937;">Free QBank modules, Grand tests, and any tests you unlocked individually stay open.</td></tr></table>
+<p style="margin:8px 0 0 0;font-size:15px;line-height:22px;color:#1f2937;">Renew your plan any time to restore full access — all your progress, bookmarks, and test history remain saved.</p>
+<p style="margin:20px 0 0 0;"><a href="http://localhost:3000/dashboard/plans" style="display:inline-block;background:#0a7e99;color:#ffffff;text-decoration:none;font-size:15px;font-weight:bold;padding:12px 28px;border-radius:999px;">Renew my plan</a></p>
+<p style="margin:24px 0 0 0;font-size:14px;line-height:21px;color:#4b5563;">Questions? Write to us at <a href="mailto:info@hn.askinnovations-dev.com" style="color:#0a7e99;">info@hn.askinnovations-dev.com</a>.</p>
+<p style="margin:24px 0 0 0;font-size:15px;line-height:22px;color:#1f2937;">Team HN QBank</p>
+</td></tr>
+<tr><td style="padding:16px 28px;border-top:1px solid #e5e7eb;font-size:12px;line-height:18px;color:#6b7280;">You are receiving this email because the plan on your HN QBank account has ended.</td></tr>
+</table>
+</td></tr></table></div>
+    </div>
+    <details class="plain-text-box no-print">
+      <summary>View Plain-Text Fallback</summary>
+      <pre>Hi Meena Sharma,
+
+Your PRO 1 Month plan ended on 04 Dec 2026.
+
+Plan: PRO 1 Month
+Status: Expired
+Ended on: 04 Dec 2026
+
+What changed:
+- Paid QBank modules are now locked.
+- Mini and Subject tests (including answer reviews and leaderboards of past attempts) are now closed.
+- Free QBank modules, Grand tests, and any tests you unlocked individually stay open.
+
+Renew your plan any time to restore full access — all your progress, bookmarks, and test history remain saved.
+Renew my plan: http://localhost:3000/dashboard/plans
+Open your dashboard: http://localhost:3000/dashboard
+
+Questions? Write to us at info@hn.askinnovations-dev.com.
+
+Team HN QBank</pre>
+    </details>
+  </section>
+  </main>
+
+  <script>
+    (function () {
+      var filterBtns = document.querySelectorAll('[data-filter]');
+      var pages = document.querySelectorAll('.email-page');
+      var rows = document.querySelectorAll('.toc-row');
+      filterBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.getAttribute('data-filter');
+          filterBtns.forEach(function (b) { b.classList.toggle('active', b === btn); });
+          pages.forEach(function (el) {
+            el.classList.toggle('hidden', target !== 'All' && el.getAttribute('data-site') !== target);
+          });
+          rows.forEach(function (el) {
+            el.classList.toggle('hidden', target !== 'All' && el.getAttribute('data-site') !== target);
+          });
+        });
+      });
+
+      var btnDesktop = document.getElementById('btn-desktop');
+      var btnMobile = document.getElementById('btn-mobile');
+      btnDesktop.addEventListener('click', function () {
+        document.body.classList.remove('mobile-width');
+        btnDesktop.classList.add('active');
+        btnMobile.classList.remove('active');
+      });
+      btnMobile.addEventListener('click', function () {
+        document.body.classList.add('mobile-width');
+        btnMobile.classList.add('active');
+        btnDesktop.classList.remove('active');
+      });
+    })();
+  </script>
+</body>
+</html>

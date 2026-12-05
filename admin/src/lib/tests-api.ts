@@ -15,7 +15,7 @@ function toTest(test: ApiTest): MockTest {
 export type TestFields = Omit<MockTest, "id" | "questionCount" | "sectionCount" | "negativeMarking">;
 
 // What making a test needs: only the basics. A new test starts as a draft with no questions; they are written afterwards.
-export type TestBasics = Pick<MockTest, "title" | "description" | "kind" | "durationMinutes" | "marksPerQuestion" | "negativeRatio" | "startAt" | "endAt">;
+export type TestBasics = Pick<MockTest, "title" | "description" | "kind" | "durationMinutes" | "marksPerQuestion" | "negativeRatio" | "startAt" | "endAt" | "timeZone">;
 
 async function mapTest(request: Promise<ApiResult<{ test: ApiTest }>>): Promise<ApiResult<MockTest>> {
   const result = await request;

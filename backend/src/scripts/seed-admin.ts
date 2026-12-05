@@ -1,7 +1,8 @@
 // One-time setup: creates the "admins" table and the first admin. Run with: npm run seed:admin
 import "dotenv/config";
 import { pool } from "../config/db";
-import { CREATE_ADMINS_TABLE, hashPassword } from "../services/auth.service";
+import { CREATE_ADMINS_TABLE, CREATE_ADMIN_RESET_TABLE, hashPassword } from "../services/auth.service";
+import { sendAdminWelcomeEmail } from "../services/admin-password.service";
 
 async function main(): Promise<void> {
   const name = process.env.INITIAL_ADMIN_NAME?.trim();
@@ -16,6 +17,7 @@ async function main(): Promise<void> {
   }
 
   await pool.query(CREATE_ADMINS_TABLE);
+  await pool.query(CREATE_ADMIN_RESET_TABLE);
 
   // INSERT IGNORE + the UNIQUE email key: running the script twice never creates a duplicate
   const [result] = await pool.query(
@@ -23,6 +25,13 @@ async function main(): Promise<void> {
     [name, email, await hashPassword(password)],
   );
   const created = "affectedRows" in result && result.affectedRows === 1;
+  if (created && "insertId" in result && typeof result.insertId === "number") {
+    try {
+      await sendAdminWelcomeEmail(result.insertId, name, email, "System setup");
+    } catch (error) {
+      console.error("Welcome email notice:", error instanceof Error ? error.message : error);
+    }
+  }
   console.log(created ? `Admin created: ${email}` : `Admin ${email} already exists, nothing changed`);
 }
 

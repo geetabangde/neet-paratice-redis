@@ -1,5 +1,6 @@
 import { Router } from "express";
-import { changeStudentPasswordHandler, getStudentProfile, updateStudentProfileHandler } from "../controllers/student-auth.controller";
+import { getStudentAnalyticsHandler } from "../controllers/student-analytics.controller";
+import { getStudentProfile, updateStudentProfileHandler, changeStudentPasswordHandler } from "../controllers/student-auth.controller";
 import { addBookmarkHandler, bookmarkedQuestionsHandler, listBookmarksHandler, removeBookmarkHandler } from "../controllers/bookmark.controller";
 import { createCustomModuleHandler, customModuleCountsHandler, customModuleOptionsHandler, getCustomModuleHandler } from "../controllers/custom-module.controller";
 import { getSubjectHandler, listSubjectsHandler } from "../controllers/student-content.controller";
@@ -21,6 +22,7 @@ studentRouter.patch("/me", updateStudentProfileHandler);
 studentRouter.post("/change-password", studentChangePasswordLimiter, changeStudentPasswordHandler);
 studentRouter.get("/subjects", listSubjectsHandler);
 studentRouter.get("/subjects/:slug", getSubjectHandler);
+studentRouter.get("/analytics", getStudentAnalyticsHandler);
 // Practice: the questions of a topic, and answering one
 studentRouter.get("/topics/:id/questions", getTopicQuestionsHandler);
 studentRouter.post("/questions/:id/answer", answerQuestionHandler);

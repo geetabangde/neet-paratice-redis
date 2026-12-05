@@ -76,6 +76,7 @@ export interface PracticeTopic {
   subjectName: string;
   subjectSlug: string;
   durationMinutes: number;
+  durationSeconds?: number;
 }
 
 // What the server says after marking an answer
@@ -205,14 +206,20 @@ export interface SeriesTest {
   title: string;
   kind: TestKind;
   pattern: "NEET" | "INICET";
-  // YYYY-MM-DDTHH:mm, the clock time the admin typed
+  // YYYY-MM-DDTHH:mm in timeZone, plus exact ISO-8601 UTC instants
   startAt: string;
   endAt: string;
+  timeZone?: string;
+  timeZoneLabel?: string;
+  startAtIso?: string;
+  endAtIso?: string;
   questionCount: number;
   durationMinutes: number;
   status: "published" | "completed";
   // A test that is not free (Mini and Subject tests) is locked until the student has an All Access plan or unlocks that test
   locked: boolean;
+  // True when the student has already submitted this test
+  attempted?: boolean;
 }
 
 // singleTestPrice: what unlocking one test costs (null = that is not offered)
@@ -450,4 +457,80 @@ export function submitTestAnswer(token: string, testQuestionId: number, selected
 
 export function revealTestAnswers(token: string, testQuestionIds: number[]): Promise<ApiResult<{ answers: Record<string, RevealedAnswer> }>> {
   return apiPost<{ answers: Record<string, RevealedAnswer> }>("/api/student/test-questions/reveal", { ids: testQuestionIds }, token);
+}
+
+// ---- Student performance analytics ------------------------------------------------------------------
+
+export interface StudentAnalyticsSummary {
+  qbankAttempted: number;
+  qbankCorrect: number;
+  qbankAccuracy: number;
+  qbankTotalQuestions: number;
+  qbankProgress: number;
+  testsAttempted: number;
+  averageTestPercent: number;
+  bestTestPercent: number;
+  bookmarksCount: number;
+}
+
+export interface StudentSubjectAnalytics {
+  subjectId: number;
+  name: string;
+  slug: string;
+  totalQuestions: number;
+  attempted: number;
+  correct: number;
+  accuracy: number;
+  progress: number;
+}
+
+export interface StudentDifficultyAnalytics {
+  level: "easy" | "medium" | "hard";
+  label: string;
+  attempted: number;
+  correct: number;
+  accuracy: number;
+}
+
+export interface StudentWeakTopic {
+  topicId: number;
+  topicName: string;
+  moduleName: string;
+  subjectName: string;
+  subjectSlug: string;
+  attempted: number;
+  correct: number;
+  accuracy: number;
+  locked: boolean;
+}
+
+export interface StudentTestHistoryItem {
+  attemptId: number;
+  testId: number;
+  title: string;
+  kind: TestKind;
+  pattern: "NEET" | "INICET";
+  score: number;
+  totalMarks: number;
+  percent: number;
+  correct: number;
+  incorrect: number;
+  unattempted: number;
+  completedAt: string;
+  timeTakenMinutes: number;
+  rank: number;
+  finishedBy: number;
+  canReview: boolean;
+}
+
+export interface StudentAnalytics {
+  summary: StudentAnalyticsSummary;
+  subjectPerformance: StudentSubjectAnalytics[];
+  difficultyAccuracy: StudentDifficultyAnalytics[];
+  weakTopics: StudentWeakTopic[];
+  testHistory: StudentTestHistoryItem[];
+}
+
+export function fetchStudentAnalytics(token: string): Promise<ApiResult<{ analytics: StudentAnalytics }>> {
+  return apiGet<{ analytics: StudentAnalytics }>("/api/student/analytics", token);
 }
