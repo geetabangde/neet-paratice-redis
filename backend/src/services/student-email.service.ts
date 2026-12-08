@@ -82,7 +82,7 @@ export function buildWelcomeEmail({ name, dashboardUrl, supportEmail }: WelcomeE
     "",
     `Start here: ${dashboardUrl}`,
     "",
-    "You can log in any time with your mobile number and an OTP. If you like, set a password under Profile and use that instead.",
+    "You can log in any time with your mobile number and an OTP.",
     ...(supportEmail ? ["", `Need help? Write to us at ${supportEmail}.`] : []),
     "",
     "Happy practising,",
@@ -101,7 +101,7 @@ export function buildWelcomeEmail({ name, dashboardUrl, supportEmail }: WelcomeE
 <p style="margin:0 0 20px 0;font-size:15px;line-height:22px;color:#1f2937;">Your HN QBank account is ready. Here is what you can do now:</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${points}</table>
 ${button(dashboardUrl, "Open my dashboard")}
-<p style="margin:20px 0 0 0;font-size:14px;line-height:21px;color:#4b5563;">You can log in any time with your mobile number and an OTP. If you like, set a password under Profile and use that instead.</p>
+<p style="margin:20px 0 0 0;font-size:14px;line-height:21px;color:#4b5563;">You can log in any time with your mobile number and an OTP.</p>
 ${supportLine(supportEmail)}
 <p style="margin:24px 0 0 0;font-size:15px;line-height:22px;color:#1f2937;">Happy practising,<br>Team HN QBank</p>`,
     "You are receiving this email because an account was created with this address on HN QBank.",

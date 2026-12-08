@@ -10,12 +10,10 @@ const COMPARISON_LABEL = "vs previous 30 days";
 
 // The six numbers at the top of the dashboard: live totals from the shared store + live 30-day trends from the server.
 export function StatsGrid({ dashboard }: { dashboard?: AdminDashboardData | null }) {
-  const { students, questionCounts, tests, payments } = useAdminStore();
+  const { students, questionCounts, tests, paymentTotals } = useAdminStore();
 
   const todayYmd = new Date().toISOString().slice(0, 10);
-  const revenue = payments
-    .filter((payment) => payment.status === "success")
-    .reduce((sum, payment) => sum + payment.amount, 0);
+  const revenue = paymentTotals.collected;
 
   const activeStudents = students.items.filter((student) => student.status === "active").length;
   const activeSubscriptionsFromStore = students.items.filter(

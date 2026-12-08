@@ -62,8 +62,28 @@ const normalizeMethod = (raw: string): AdminPaymentMethod =>
   VALID_METHODS.has(raw as AdminPaymentMethod) ? (raw as AdminPaymentMethod) : "payu";
 
 // Lists real PayU orders (pending/success/failed) plus standalone purchases in plan_purchases (e.g. demo checkouts),
-// newest first, capped at 2000 rows for the admin table and totals.
+// newest first, capped at 2000 rows for the admin table. The totals are counted separately, over everything (getPaymentTotals).
 const MAX_PAYMENTS = 2000;
+
+export interface PaymentTotals {
+  // Whole rupees
+  collected: number;
+  pending: number;
+  // How many payments failed, and how many transactions there are in all
+  failed: number;
+  transactions: number;
+}
+
+export async function getPaymentTotals(): Promise<PaymentTotals> {
+  const [rows] = await pool.query<(RowDataPacket & Record<keyof PaymentTotals, number | string>)[]>(
+    `SELECT o.success + p.amount AS collected, o.pending, o.failed, o.orders + p.purchases AS transactions
+       FROM (SELECT COALESCE(SUM(IF(status = 'success', amount, 0)), 0) AS success, COALESCE(SUM(IF(status = 'created', amount, 0)), 0) AS pending,
+                    COALESCE(SUM(status = 'failed'), 0) AS failed, COUNT(*) AS orders FROM payment_orders) o,
+            (SELECT COALESCE(SUM(amount), 0) AS amount, COUNT(*) AS purchases FROM plan_purchases WHERE payment_order_id IS NULL) p`,
+  );
+  const row = rows[0];
+  return { collected: Number(row.collected), pending: Number(row.pending), failed: Number(row.failed), transactions: Number(row.transactions) };
+}
 
 export async function listAdminPayments(): Promise<AdminPayment[]> {
   const [orderRows, standaloneRows] = await Promise.all([

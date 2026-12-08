@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { notificationsData } from "@/data/notifications";
 import { useCollection, type Collection } from "@/hooks/use-collection";
 import { fetchModules } from "@/lib/modules-api";
-import { fetchPayments } from "@/lib/payments-api";
+import { fetchPayments, NO_PAYMENTS, type PaymentTotals } from "@/lib/payments-api";
 import { fetchPlans } from "@/lib/plans-api";
 import { fetchQuestionCounts } from "@/lib/questions-api";
 import { fetchResults } from "@/lib/results-api";
@@ -51,6 +51,8 @@ interface AdminStore {
   // Read-only lists
   results: TestResult[];
   payments: Payment[];
+  // Counted by the server over every payment, also the older ones that are not in the list above
+  paymentTotals: PaymentTotals;
   // Deleting also removes everything that belongs to the item
   removeSubject: (id: string) => void;
   removeModule: (id: string) => void;
@@ -78,6 +80,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
   const { setItems: setPlans } = plans;
   const [results, setResults] = useState<TestResult[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
+  const [paymentTotals, setPaymentTotals] = useState<PaymentTotals>(NO_PAYMENTS);
 
   useEffect(() => {
     let cancelled = false;
@@ -103,7 +106,8 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
         setPlans(plansResult.data);
         setStudents(studentsResult.data);
         setResults(resultsResult.data);
-        setPayments(paymentsResult.data);
+        setPayments(paymentsResult.data.payments);
+        setPaymentTotals(paymentsResult.data.totals);
         setContentStatus("ready");
       } else {
         setContentStatus("error");
@@ -168,6 +172,7 @@ export function AdminStoreProvider({ children }: { children: ReactNode }) {
     notifications,
     results,
     payments,
+    paymentTotals,
     removeSubject,
     removeModule,
     removeTopic,

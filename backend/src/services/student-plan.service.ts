@@ -220,7 +220,35 @@ export async function migratePaymentTracking(): Promise<number> {
     await pool.query(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
     changed += 1;
   }
+  await linkOldPaymentPurchases();
   return changed;
+}
+
+// A purchase that was paid through PayU before payment_order_id existed has it empty, so the admin screens would count the money
+// twice: once as the order and once more as a purchase without an order. This joins each such purchase to its order. They were
+// written in one transaction, so they have the same student, item and amount and (almost) the same time. Safe to run again.
+export async function linkOldPaymentPurchases(): Promise<number> {
+  const [pairs] = await pool.query<(RowDataPacket & { purchaseId: number; orderId: number })[]>(
+    `SELECT pp.id AS purchaseId, po.id AS orderId
+       FROM plan_purchases pp
+       JOIN payment_orders po
+         ON po.student_id = pp.student_id AND po.status = 'success' AND po.amount = pp.amount AND po.plan_id <=> pp.plan_id
+        AND ((po.kind = 'plan' AND pp.months > 0) OR (po.kind = 'test' AND pp.months = 0 AND (pp.source_test_id IS NULL OR pp.source_test_id = po.test_id)))
+      WHERE pp.payment_order_id IS NULL
+        AND ABS(TIMESTAMPDIFF(SECOND, po.paid_at, pp.created_at)) <= 60
+        AND NOT EXISTS (SELECT 1 FROM plan_purchases linked WHERE linked.payment_order_id = po.id)
+      ORDER BY ABS(TIMESTAMPDIFF(SECOND, po.paid_at, pp.created_at)), po.id, pp.id`,
+  );
+  // Closest in time first, and each order and each purchase is used once only
+  const purchases = new Set<number>();
+  const orders = new Set<number>();
+  for (const { purchaseId, orderId } of pairs) {
+    if (purchases.has(purchaseId) || orders.has(orderId)) continue;
+    await pool.query("UPDATE plan_purchases SET payment_order_id = ? WHERE id = ? AND payment_order_id IS NULL", [orderId, purchaseId]);
+    purchases.add(purchaseId);
+    orders.add(orderId);
+  }
+  return purchases.size;
 }
 
 // How a student pays, set by PAYMENT_MODE:

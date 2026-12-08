@@ -7,6 +7,7 @@ import { negativeFor, type NegativeRatio } from "./test.service";
 import { canUseTest, hasPaidPlan, isTestUnlocked, needsPaidPlan, PAID_PLAN_MESSAGE, REVIEW_LOCKED_MESSAGE } from "./student-plan.service";
 import { migrateTestTimeZone } from "./test.service";
 import { formatWallTimeWithZone, normalizeTimeZone, wallTimeToUtcDate } from "../utils/timezone";
+import { testDurationOverrideSeconds } from "../utils/test-duration";
 
 // A student takes a test once. The attempt starts when the student presses "Yes" on the start pop-up and the clock
 // runs on the SERVER: the deadline is started_at + the duration of the test, so closing the page or changing the
@@ -187,13 +188,8 @@ async function loadAnswers(attemptId: number): Promise<Record<number, SavedAnswe
   return answers;
 }
 
-function durationOverrideSeconds(): number | null {
-  const raw = Number(process.env.TEST_DURATION_SECONDS?.trim());
-  return Number.isInteger(raw) && raw > 0 ? raw : null;
-}
-
 function secondsLeftOf(row: AttemptRow): number {
-  const override = durationOverrideSeconds();
+  const override = testDurationOverrideSeconds();
   return override !== null ? override - row.elapsed : row.secondsLeft;
 }
 
@@ -219,7 +215,7 @@ function sectionDurationsSeconds(sections: TestSection[], overrideSeconds: numbe
 // Which part is running, from the seconds since the student started. Part 1 runs first for its time, then part 2, and so on:
 // the server's clock alone decides, so closing the page or changing the clock of the computer changes nothing.
 export function sectionStates(sections: TestSection[], elapsed: number, finished: boolean): AttemptSection[] {
-  const durations = sectionDurationsSeconds(sections, durationOverrideSeconds());
+  const durations = sectionDurationsSeconds(sections, testDurationOverrideSeconds());
   let start = 0;
   return sections.map((section, index) => {
     const end = start + durations[index];

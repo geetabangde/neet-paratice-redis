@@ -3,6 +3,7 @@ import {
   createPlan,
   deletePlan,
   getPlan,
+  hasOtherActiveSingleTestPlan,
   isDuplicatePlan,
   listPlans,
   replacePlan,
@@ -87,6 +88,8 @@ function problemWith(plan: Partial<PlanInput>): string | null {
 
 const NOT_FOUND = { success: false, message: "Plan not found" };
 const DUPLICATE = { success: false, message: "A plan with this name already exists" };
+const SECOND_SINGLE_TEST = { success: false, message: "Only one single-test plan can be active at a time. Make the other one inactive first." };
+const isActiveSingleTest = (plan: Partial<PlanInput>) => plan.kind === "single_test" && plan.status === "active";
 const FAILED = { success: false, message: "Something went wrong" };
 
 export async function listPlansHandler(_req: Request, res: Response): Promise<void> {
@@ -127,6 +130,10 @@ export async function createPlanHandler(req: Request, res: Response): Promise<vo
     return;
   }
   try {
+    if (isActiveSingleTest(plan) && (await hasOtherActiveSingleTestPlan())) {
+      res.status(400).json(SECOND_SINGLE_TEST);
+      return;
+    }
     res.status(201).json({ success: true, message: "Plan created", data: { plan: await createPlan(plan as PlanInput) } });
   } catch (error) {
     if (isDuplicatePlan(error)) {
@@ -162,6 +169,10 @@ export async function updatePlanHandler(req: Request, res: Response): Promise<vo
     const problem = problemWith(merged);
     if (problem) {
       res.status(400).json({ success: false, message: problem });
+      return;
+    }
+    if (isActiveSingleTest(merged) && (await hasOtherActiveSingleTestPlan(id))) {
+      res.status(400).json(SECOND_SINGLE_TEST);
       return;
     }
     await replacePlan(id, merged);

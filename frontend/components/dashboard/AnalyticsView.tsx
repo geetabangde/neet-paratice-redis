@@ -59,8 +59,11 @@ export default function AnalyticsView() {
 function AnalyticsDashboard({ analytics }: { analytics: StudentAnalytics }) {
   const { summary, subjectPerformance, difficultyAccuracy, weakTopics, testHistory } = analytics;
   const practicedSubjects = subjectPerformance.filter((s) => s.attempted > 0);
+  // Results the student may see (a test of an ended plan is listed, but its result is locked)
+  const visibleTests = testHistory.flatMap((t) => (t.score !== null && t.percent !== null ? [{ ...t, score: t.score, percent: t.percent }] : []));
+  const lockedCount = testHistory.length - visibleTests.length;
   // Chronological order for score trend (oldest -> newest)
-  const chronologicalTests = [...testHistory].reverse().slice(-10);
+  const chronologicalTests = [...visibleTests].reverse().slice(-10);
 
   return (
     <div className="mt-4 space-y-6">
@@ -107,9 +110,10 @@ function AnalyticsDashboard({ analytics }: { analytics: StudentAnalytics }) {
 
         <div className="rounded-xl bg-white p-5 shadow-sm">
           <p className="text-xs font-medium text-slate-500">Average Test Score</p>
-          <p className="mt-2 text-3xl font-bold text-brand-950">{summary.averageTestPercent}%</p>
+          <p className="mt-2 text-3xl font-bold text-brand-950">{visibleTests.length > 0 || lockedCount === 0 ? `${summary.averageTestPercent}%` : "—"}</p>
           <p className="mt-1 text-xs text-slate-500">
-            Across {summary.testsAttempted} {summary.testsAttempted === 1 ? "test" : "tests"} (Best: {summary.bestTestPercent}%)
+            Across {visibleTests.length} {visibleTests.length === 1 ? "test" : "tests"} (Best: {summary.bestTestPercent}%)
+            {lockedCount > 0 ? ` · ${lockedCount} locked` : ""}
           </p>
         </div>
 
@@ -135,7 +139,7 @@ function AnalyticsDashboard({ analytics }: { analytics: StudentAnalytics }) {
               <p className="mt-0.5 text-xs text-slate-500">Percentage score across your recent submitted tests</p>
             </div>
             {chronologicalTests.length > 0 ? (
-              <span className="text-xs font-semibold text-accent-dark">Latest: {testHistory[0]?.percent ?? 0}%</span>
+              <span className="text-xs font-semibold text-accent-dark">Latest: {visibleTests[0]?.percent ?? 0}%</span>
             ) : null}
           </div>
 
@@ -159,9 +163,9 @@ function AnalyticsDashboard({ analytics }: { analytics: StudentAnalytics }) {
             </div>
           ) : (
             <div className="mt-5 rounded-lg bg-slate-50 p-6 text-center text-xs text-slate-600">
-              No submitted tests yet.{" "}
-              <Link href="/dashboard/test-series" className="font-semibold text-accent-dark hover:underline">
-                Take your first test
+              {lockedCount > 0 ? "The results of your tests are locked." : "No submitted tests yet."}{" "}
+              <Link href={lockedCount > 0 ? "/dashboard/plans" : "/dashboard/test-series"} className="font-semibold text-accent-dark hover:underline">
+                {lockedCount > 0 ? "Renew your plan to see them" : "Take your first test"}
               </Link>
             </div>
           )}
@@ -315,18 +319,26 @@ function AnalyticsDashboard({ analytics }: { analytics: StudentAnalytics }) {
                     <td className="py-3 pr-3 text-slate-600">
                       {formatKind(item.kind)} · {item.pattern}
                     </td>
-                    <td className="py-3 pr-3 font-medium text-slate-900">
-                      {item.score}/{item.totalMarks}{" "}
-                      <span className={`ml-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${toneText(item.percent)}`}>
-                        {item.percent}%
-                      </span>
-                    </td>
-                    <td className="py-3 pr-3 text-slate-600">
-                      {item.correct}✔ · {item.incorrect}✖ · {item.unattempted}–
-                    </td>
-                    <td className="py-3 pr-3 font-medium text-slate-800">
-                      #{item.rank} <span className="text-slate-400">/ {item.finishedBy}</span>
-                    </td>
+                    {item.score !== null && item.percent !== null ? (
+                      <>
+                        <td className="py-3 pr-3 font-medium text-slate-900">
+                          {item.score}/{item.totalMarks}{" "}
+                          <span className={`ml-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${toneText(item.percent)}`}>
+                            {item.percent}%
+                          </span>
+                        </td>
+                        <td className="py-3 pr-3 text-slate-600">
+                          {item.correct}✔ · {item.incorrect}✖ · {item.unattempted}–
+                        </td>
+                        <td className="py-3 pr-3 font-medium text-slate-800">
+                          #{item.rank} <span className="text-slate-400">/ {item.finishedBy}</span>
+                        </td>
+                      </>
+                    ) : (
+                      <td colSpan={3} className="py-3 pr-3 text-slate-400">
+                        Result locked: your plan has ended
+                      </td>
+                    )}
                     <td className="py-3 pr-3 whitespace-nowrap text-slate-500">{item.completedAt}</td>
                     <td className="py-3 text-right">
                       {item.canReview ? (

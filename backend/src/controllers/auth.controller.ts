@@ -233,11 +233,21 @@ export async function createAdminHandler(req: Request, res: Response): Promise<v
     res.status(400).json({ success: false, message: "Name and email are required." });
     return;
   }
+  const currentPassword = textField(req.body, "currentPassword");
+  if (!currentPassword) {
+    res.status(400).json({ success: false, message: "Enter your current password to add an admin." });
+    return;
+  }
   try {
     const actor = await findAdminById((res.locals.admin as { id: number }).id);
+    // 403 (not 401, which would sign the admin out): a wrong current password is the one failure the rate limiter counts
+    if (!(await checkPassword(currentPassword, actor))) {
+      res.status(403).json({ success: false, message: "Your current password is not correct." });
+      return;
+    }
     const outcome = await createAdminAccount({ name, email, addedBy: actor?.name ?? "Admin" });
     if (!outcome.ok) res.status(outcome.status).json({ success: false, message: outcome.message });
-    else res.status(201).json({ success: true, message: "Admin added", data: { admin: outcome.admin } });
+    else res.status(201).json({ success: true, message: "Admin added", data: { admin: outcome.admin, emailSent: outcome.emailSent } });
   } catch (error) {
     console.error("Create admin failed:", error);
     res.status(500).json({ success: false, message: "Something went wrong" });

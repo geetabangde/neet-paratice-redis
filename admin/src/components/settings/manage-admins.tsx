@@ -15,7 +15,8 @@ export function ManageAdmins() {
   const [loading, setLoading] = useState(true);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [errors, setErrors] = useState<{ name?: string; email?: string }>({});
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [errors, setErrors] = useState<{ name?: string; email?: string; currentPassword?: string }>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -34,17 +35,19 @@ export function ManageAdmins() {
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError(null);
-    const found: { name?: string; email?: string } = {};
+    const found: { name?: string; email?: string; currentPassword?: string } = {};
     if (!name.trim()) found.name = "Enter the new admin's name.";
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) found.email = "Enter a valid email address.";
+    if (!currentPassword) found.currentPassword = "Enter your own password to add an admin.";
     setErrors(found);
     if (Object.keys(found).length > 0) return;
 
     setSaving(true);
-    const result = await createAdmin({ name: name.trim(), email: email.trim() });
+    const result = await createAdmin({ name: name.trim(), email: email.trim(), currentPassword });
     setSaving(false);
     if (!result.ok) {
       if (result.status === 409) setErrors({ email: result.message });
+      else if (result.status === 403) setErrors({ currentPassword: result.message });
       else setFormError(result.message);
       toast({ title: "Could not add admin", description: result.message, tone: "error" });
       return;
@@ -53,11 +56,17 @@ export function ManageAdmins() {
     setAdmins((prev) => [...prev, result.data.admin]);
     setName("");
     setEmail("");
+    setCurrentPassword("");
     setErrors({});
-    toast({
-      title: "Admin added",
-      description: `A welcome email with a set-password link was sent to ${result.data.admin.email}.`,
-    });
+    toast(
+      result.data.emailSent
+        ? { title: "Admin added", description: `A welcome email with a set-password link was sent to ${result.data.admin.email}.` }
+        : {
+            title: "Admin added, but the email was not sent",
+            description: `Check the email settings of the server. Then ${result.data.admin.email} can use "Forgot password" on the admin login page.`,
+            tone: "error",
+          },
+    );
   }
 
   return (
@@ -90,6 +99,18 @@ export function ManageAdmins() {
             }}
             error={errors.email}
             placeholder="e.g. ananya@example.com"
+          />
+          <TextField
+            label="Your current password"
+            type="password"
+            autoComplete="current-password"
+            required
+            value={currentPassword}
+            onChange={(e) => {
+              setCurrentPassword(e.target.value);
+              setErrors((prev) => ({ ...prev, currentPassword: undefined }));
+            }}
+            error={errors.currentPassword}
           />
           {formError ? (
             <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 sm:col-span-2">

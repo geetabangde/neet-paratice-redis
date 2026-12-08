@@ -3,6 +3,7 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { pool } from "../config/db";
 import { sendAdminWelcomeEmail } from "./admin-password.service";
 import { hashPassword } from "./auth.service";
+import { isEmailConfigured } from "./email.service";
 
 export interface AdminMember {
   id: number;
@@ -21,7 +22,8 @@ export async function listAdmins(): Promise<AdminMember[]> {
 }
 
 export type CreateAdminOutcome =
-  | { ok: true; admin: AdminMember }
+  // emailSent: false when the welcome email could not go out (the account exists all the same)
+  | { ok: true; admin: AdminMember; emailSent: boolean }
   | { ok: false; status: number; message: string };
 
 // Creates a new admin account with an unguessable temporary password and emails them a 24-hour link to set their own password.
@@ -55,8 +57,13 @@ export async function createAdminAccount(input: { name: string; email: string; a
   const created = rows[0];
   if (!created) return { ok: false, status: 500, message: "Something went wrong" };
 
-  sendAdminWelcomeEmail(created.id, created.name, created.email, input.addedBy).catch((error: unknown) => {
+  // Waited for, so that the panel says "sent" only when it was. Without a mail server nothing is sent (the log says so).
+  let emailSent = isEmailConfigured();
+  try {
+    await sendAdminWelcomeEmail(created.id, created.name, created.email, input.addedBy);
+  } catch (error) {
+    emailSent = false;
     console.error("New admin welcome email failed:", error instanceof Error ? error.message : error);
-  });
-  return { ok: true, admin: created };
+  }
+  return { ok: true, admin: created, emailSent };
 }

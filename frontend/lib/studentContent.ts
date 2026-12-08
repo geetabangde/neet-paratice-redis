@@ -510,16 +510,17 @@ export interface StudentTestHistoryItem {
   title: string;
   kind: TestKind;
   pattern: "NEET" | "INICET";
-  score: number;
   totalMarks: number;
-  percent: number;
-  correct: number;
-  incorrect: number;
-  unattempted: number;
   completedAt: string;
   timeTakenMinutes: number;
-  rank: number;
-  finishedBy: number;
+  // The result is null when the test is locked (canReview false): the plan that opened it has ended
+  score: number | null;
+  percent: number | null;
+  correct: number | null;
+  incorrect: number | null;
+  unattempted: number | null;
+  rank: number | null;
+  finishedBy: number | null;
   canReview: boolean;
 }
 

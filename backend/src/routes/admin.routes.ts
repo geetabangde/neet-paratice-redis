@@ -25,9 +25,10 @@ adminRouter.patch("/profile", adminChangePasswordLimiter, updateAdminProfileHand
 adminRouter.post("/change-password", adminChangePasswordLimiter, changePasswordHandler);
 // Ends every sign-in of this admin, this one included
 adminRouter.post("/logout-all", adminLogoutAll);
-// View admins and invite a new admin (emails them a set-password link)
+// View admins and invite a new admin (emails them a set-password link). Inviting asks for the current password, so that a signed-in
+// panel left open (or a stolen token) cannot make a lasting new admin; the limiter counts only wrong passwords.
 adminRouter.get("/admins", listAdminsHandler);
-adminRouter.post("/admins", createAdminHandler);
+adminRouter.post("/admins", adminChangePasswordLimiter, createAdminHandler);
 adminRouter.use("/subjects", subjectRouter);
 adminRouter.use("/modules", moduleRouter);
 adminRouter.use("/topics", topicRouter);

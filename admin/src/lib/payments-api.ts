@@ -37,8 +37,17 @@ function toPayment(row: ApiPaymentRow): Payment {
   };
 }
 
-// Every PayU payment order and recorded plan purchase, newest first.
-export async function fetchPayments(): Promise<ApiResult<Payment[]>> {
-  const result = await apiRequest<{ payments: ApiPaymentRow[] }>("/api/admin/payments");
-  return result.ok ? { ok: true, data: result.data.payments.map(toPayment) } : result;
+export interface PaymentTotals {
+  collected: number;
+  pending: number;
+  failed: number;
+  transactions: number;
+}
+
+export const NO_PAYMENTS: PaymentTotals = { collected: 0, pending: 0, failed: 0, transactions: 0 };
+
+// The latest PayU payment orders and recorded plan purchases (newest first), with the totals the server counts over all of them.
+export async function fetchPayments(): Promise<ApiResult<{ payments: Payment[]; totals: PaymentTotals }>> {
+  const result = await apiRequest<{ payments: ApiPaymentRow[]; totals: PaymentTotals }>("/api/admin/payments");
+  return result.ok ? { ok: true, data: { payments: result.data.payments.map(toPayment), totals: result.data.totals } } : result;
 }

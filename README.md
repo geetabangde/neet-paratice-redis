@@ -48,7 +48,7 @@ cd backend
 npm install
 cp .env.example .env   # then edit it: JWT_SECRET must be a long random string (the file shows how to make one)
 # create an empty database called neet_pg_portal (same as DB_NAME in .env), for example in phpMyAdmin, then:
-npm run db:setup       # creates the tables
+npm run db:setup       # creates the tables (the server also does this when it starts)
 npm run seed:admin     # creates the first admin from INITIAL_ADMIN_* in .env; remove INITIAL_ADMIN_PASSWORD afterwards
 npm run dev            # development server with auto-restart
 ```
@@ -68,7 +68,7 @@ Plans and access:
 - **Not free:** Mini and Subject tests, and the modules that are not marked free.
 - **Single Test** (₹29): unlocks ONE test that is not free; the student taps *Unlock* on the test in the Test Series.
 - **All Access** (1, 3 or 6 months): full access to the whole QBank and to every test while the plan lasts.
-- The plans, prices and features are edited in the admin panel (Subscription Plans; a plan is *All Access* or *Single test*). The price and the months are always the ones saved with the plan: the student site sends only the name of the plan. Payment is still in demo mode (`PAYMENT_MODE=demo`): no money is taken until a payment gateway is connected.
+- The plans, prices and features are edited in the admin panel (Subscription Plans; a plan is *All Access* or *Single test*). The price and the months are always the ones saved with the plan: the student site sends only the name of the plan. Payment is still in demo mode (`PAYMENT_MODE=demo`): no money is taken until a payment gateway is connected. Only one *Single test* plan can be active at a time (its price is what "unlock one test" charges).
 
 Redis (optional): set `REDIS_URL` in `backend/.env` (for example `redis://localhost:6379`) and the backend uses Redis for
 - the login and OTP **rate limits**, so they are shared by every copy of the server and survive a restart,
@@ -83,7 +83,7 @@ Payment through PayU:
 - **What PayU sends back is not believed.** The hash on it is checked, and then this server asks PayU itself (`verify_payment`, signed with the salt) what happened to that transaction. Only PayU's answer decides, and the amount it reports must be the amount of the order (a mismatch gives nothing and is written in the log as `PAYMENT AMOUNT MISMATCH`).
 - **Once only:** an order is finished in one database transaction together with giving the plan (or unlocking the test), however many times the return page, the webhook and the status page report the same payment. A renewal adds the months to the end of the current plan.
 - **Nothing is lost:** the page the student lands on (`/dashboard/payment/result`) asks the backend what happened and, while PayU has not confirmed, asks again every few seconds. If the callback is lost, the backend asks PayU when that page (or the webhook) comes. A failed payment says why and changes nothing.
-- `PAYMENT_MODE=demo` still activates plans at once without money (testing only). Try a new set-up with PayU's test mode and a test payment before using the live pair. Payment records go to `payment_orders` (and `plan_purchases` when paid); the admin Payments screen does not show them yet.
+- `PAYMENT_MODE=demo` still activates plans at once without money (testing only). Try a new set-up with PayU's test mode and a test payment before using the live pair. Payment records go to `payment_orders` (and `plan_purchases` when paid). The admin Payments screen lists the latest 2000; its totals, and the revenue on the dashboard, count every payment.
 
 Student OTP by SMS (MSG91):
 
@@ -106,22 +106,20 @@ Admin password:
 - The email needs a mail server: set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` and `MAIL_FROM` in `backend/.env` (for example the mailbox of your own domain in hPanel). Without `SMTP_HOST` nothing is sent and the link is written to the backend's log, which is enough to try it on your own computer.
 - The tables for this (`admin_password_resets` and the `admins.password_changed_at` column) are made by the backend when it starts, also on an older database.
 
+Admin accounts:
+
+- Admin settings > Admin accounts adds another admin, who gets an email with a link to set a password. **It asks for your own current password** (only wrong passwords count against the limit, 5 in 15 minutes). If the email cannot be sent, the panel says so; the new admin can then use "Forgot password" once email works.
+
 Admin profile:
 
 - Admin settings > Admin profile saves the admin's name, email, mobile number and a short "About" text (`PATCH /api/admin/profile`; the `admins.phone` and `admins.about` columns are made by the backend when it starts). The name in the top bar changes at once.
 - **Changing the email also asks for the current password**: the email is where "Forgot password" links go, so a stolen login must not be able to move the account to another email. Only wrong passwords count against the limit (5 in 15 minutes). A "Forgot password" link sent to the old email stops working after the change.
 
-Student accounts (profile and password):
+Student accounts (profile):
 
-- Students log in with their mobile number and an **OTP** (always possible). A **password is an extra way in**: the login page has two tabs, "Log in with OTP" and "Log in with password".
+- Students log in with their mobile number and an **OTP**. The student website has no password screens: `/login/forgot-password` just opens the login page.
 - **Profile** (`/dashboard/profile`, opened from the name at the bottom of the sidebar): the student changes the name and email. The mobile number is the login, so it cannot be changed there.
-- **Set a password**: Profile > Password. An OTP is sent to the student's own mobile first, then the OTP and the new password are sent together (`/api/auth/student/password/request-otp` and `/reset`). A weak password does not use up the OTP.
-- **Change password** (a student who has one): Profile > Password asks for the current password again (5 wrong tries in 15 minutes, counted per student).
-- **Forgot password**: "Forgot password?" under the password tab opens `/login/forgot-password`: the OTP goes to the mobile number, then the new password is typed. The student is logged in afterwards.
-- Rules for a password: 8 to 72 characters with a letter and a number, not a common one, and without the name of the email. Only a bcrypt hash is stored (`students.password_hash`); it is never sent to a browser.
-- **Every password change or reset logs the student out of all other devices** (a token issued before the change stops working, `students.password_changed_at`). The browser that made the change gets a fresh token.
-- Password login says "Invalid mobile number or password." for a wrong number, a number without a password, a wrong password and an inactive account alike. Wrong tries are counted per address and per mobile number (10 in 15 minutes); the OTP login stays open when a number is blocked.
-- The new columns and the new OTP purpose are made by the backend when it starts, also on an older database. An OTP SMS is sent for "set / forgot password" like for a login, so `OTP_MODE=msg91` needs the MSG91 settings, and a real SMS is sent each time.
+- The backend still has the password routes (`/api/auth/student/login/password`, `/api/auth/student/password/request-otp` and `/reset`, `/api/student/change-password`), but no screen uses them. Their screen components are also still in `frontend/components/auth/` (`LoginSwitcher`, `PasswordLoginForm`, `PasswordOtpForm`, `ForgotPasswordForm`), unused.
 
 Emails to students:
 
@@ -140,7 +138,13 @@ Emails to students:
   - It is sent from three places: a **PayU payment** (right after the receipt), the **demo purchase** (no receipt in demo mode, only this email), and an **admin** in the Students screen.
   - Buying the plan the student already has while it still runs says "has been extended" (and has no start date); buying another plan says "is now active". For an admin: giving another plan, or a later end date, sends it; **taking a plan away, shortening it, changing only the name or email, giving a single-test plan, or an end date that has already passed sends nothing**. Only an All Access plan that is running gets the email (a single-test plan is not "a plan the student has").
   - A paid plan therefore sends two emails one after the other: the receipt (the money) and this one (what the student now has). Unlocking a single test sends only the receipt.
-- The other planned emails (plan expiry reminders, test result and so on) are listed in `HN-Email-Templates.xlsx`; the welcome email, the payment receipt, the two payment-problem emails, "plan activated" and the admin's password-reset email are built so far.
+- **Plan expiring soon**: a student with a paid plan that ends within 7 days gets "Your plan ends in {n} days", and another one when it ends within 3 days ("ends today" on the last day). It has the plan, the time left, the last day, what closes when the plan ends and what stays, and a "Renew my plan" link.
+  - Nothing happens when a plan is about to end, so a job in the backend (`src/services/plan-reminder.service.ts`) looks: a minute after the server starts, then every hour. `PLAN_REMINDERS=off` switches it off.
+  - Each student gets each reminder once for each end date (the `plan_reminders` table is written before the email goes out), also after a restart or with two servers. A failed send is taken back and tried again. A renewed plan (new end date) is reminded again.
+  - Only active accounts with a paid PRO plan: no free trial, no single-test plan, no plan without an end date. Without `SMTP_HOST` the job does not run.
+  - The same job also sends "Your plan has ended: renew to keep access" within a day of the end.
+- **Test unlocked** (a single test bought) has its own email too.
+- The other planned emails (test result and so on) are not built yet.
 
 Results, answer review, rank and leaderboard (student site):
 
@@ -150,6 +154,7 @@ Results, answer review, rank and leaderboard (student site):
   - **Free**: a Grand test (and a free QBank module): after the attempt the student always has the review (and, in the QBank, retake). A test has no retake: it is taken once.
   - **During a subscription** (an All Access plan that has not run out): the same for Mini and Subject tests and for paid QBank modules.
   - **After the subscription ends**: a Mini / Subject test cannot be opened, reviewed or ranked any more (the server answers 402 and the page offers "View plans"), and a paid QBank module cannot be practised or revealed. Free tests and free modules stay as they are. A test that was **unlocked on its own** stays open: it was bought for itself, not as a subscription.
+  - Analytics still lists such a test, but without its score, answers or rank, and leaves it out of the average.
   - Renewing the plan brings everything back at once.
 
 Text editor with pictures:
@@ -163,6 +168,7 @@ Text editor with pictures:
 Going live:
 
 - Set `NODE_ENV=production`. The server then refuses to start while `OTP_MODE` or `PAYMENT_MODE` is `demo`: demo OTP lets anybody log in as any phone number, and demo payment gives plans for free. Connect an SMS provider and a payment gateway first (see `src/services/sms.service.ts`).
+- `TEST_DURATION_SECONDS` is only for trying out the end of a test on your own computer: it cuts every timer to that many seconds. It is ignored with `NODE_ENV=production`, and the server warns at start when it is in use.
 - Set `TRUST_PROXY` (usually `1`) when the server sits behind a proxy or load balancer, so the login and OTP rate limits count each visitor and not the proxy.
 - With more than one server copy, set `REDIS_URL` (see above): without it each copy counts its own rate limits, so the limits are weaker and a restart resets them.
 

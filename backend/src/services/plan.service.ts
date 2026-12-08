@@ -117,6 +117,13 @@ async function inTransaction<T>(work: (connection: PoolConnection) => Promise<T>
   }
 }
 
+// The price of "unlock one test" is taken from the active single-test plan. With two of them a student could be shown one price and
+// charged the other, so only one may be active. exceptId: the plan that is being saved.
+export async function hasOtherActiveSingleTestPlan(exceptId: number | null = null): Promise<boolean> {
+  const [rows] = await pool.query<RowDataPacket[]>("SELECT 1 FROM plans WHERE kind = 'single_test' AND status = 'active' AND id <> ? LIMIT 1", [exceptId ?? 0]);
+  return rows.length > 0;
+}
+
 export async function createPlan(input: PlanInput): Promise<Plan> {
   const id = await inTransaction(async (connection) => {
     const [result] = await connection.query<ResultSetHeader>(

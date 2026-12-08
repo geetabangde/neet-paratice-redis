@@ -9,6 +9,7 @@ import { isDemoPayment } from "./services/student-plan.service";
 import { ensureDbReady } from "./services/db-init.service";
 import { startPlanReminders } from "./services/plan-reminder.service";
 import { startAdminWeeklyDigest } from "./services/admin-digest.service";
+import { testDurationOverrideSeconds } from "./utils/test-duration";
 
 // Stop at startup, not at the first login, when JWT_SECRET is missing or weak
 assertAuthConfig();
@@ -29,6 +30,11 @@ if (isRedisConfigured()) {
 }
 
 const port = Number(process.env.PORT) || 5000;
+
+const testSeconds = testDurationOverrideSeconds();
+if (testSeconds !== null) {
+  console.warn(`WARNING: TEST_DURATION_SECONDS=${testSeconds}: every test and practice timer lasts ${testSeconds} seconds. Remove it from .env after testing.`);
+}
 
 async function start() {
   try {

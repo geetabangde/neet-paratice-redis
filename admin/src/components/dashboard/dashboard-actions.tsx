@@ -13,7 +13,7 @@ function csvCell(value: unknown): string {
 
 export function DashboardActions({ dashboard }: { dashboard?: AdminDashboardData | null }) {
   const toast = useToast();
-  const { students, questionCounts, tests, payments } = useAdminStore();
+  const { students, questionCounts, tests, paymentTotals } = useAdminStore();
 
   const currentMonthLabel = new Intl.DateTimeFormat("en-IN", { month: "short", year: "numeric" }).format(new Date());
 
@@ -23,7 +23,7 @@ export function DashboardActions({ dashboard }: { dashboard?: AdminDashboardData
     const activeSubscriptions = students.items.filter(
       (s) => s.planId !== null && s.status === "active" && (!s.planExpiresAt || s.planExpiresAt >= todayYmd),
     ).length;
-    const revenue = payments.filter((p) => p.status === "success").reduce((sum, p) => sum + p.amount, 0);
+    const revenue = paymentTotals.collected;
 
     const rows: (string | number)[][] = [
       ["Section", "Metric", "Value"],

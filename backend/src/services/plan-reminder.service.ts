@@ -65,12 +65,16 @@ export async function runPlanReminders(): Promise<ReminderRun> {
   if (running || !isEmailConfigured()) return result;
   running = true;
   try {
+    // A reminder that has gone out is left out in the query itself: otherwise those students would fill the batch of every round
+    // and the ones after them would never be reached
     const [expiring] = await pool.query<DueRow[]>(
       `SELECT s.id, s.name, s.email, p.name AS planName, DATE_FORMAT(s.plan_expires_at, '%Y-%m-%d') AS endDate,
               DATE_FORMAT(s.plan_expires_at, '%d %b %Y') AS endPretty, DATEDIFF(DATE(s.plan_expires_at), CURDATE()) AS daysLeft
          FROM students s JOIN plans p ON p.id = s.plan_id
         WHERE s.status = 'active' AND p.kind = 'all_access' AND p.price > 0 AND s.plan_expires_at IS NOT NULL AND s.plan_expires_at > NOW()
           AND DATEDIFF(DATE(s.plan_expires_at), CURDATE()) BETWEEN 0 AND 7
+          AND NOT EXISTS (SELECT 1 FROM plan_reminders r WHERE r.student_id = s.id AND r.expires_on = DATE(s.plan_expires_at)
+                           AND r.stage = IF(DATEDIFF(DATE(s.plan_expires_at), CURDATE()) <= 3, 3, 7))
         ORDER BY s.plan_expires_at ASC, s.id ASC LIMIT ?`,
       [MAX_PER_RUN],
     );
@@ -91,6 +95,7 @@ export async function runPlanReminders(): Promise<ReminderRun> {
          FROM students s JOIN plans p ON p.id = s.plan_id
         WHERE s.status = 'active' AND p.kind = 'all_access' AND p.price > 0 AND s.plan_expires_at IS NOT NULL
           AND s.plan_expires_at <= NOW() AND DATEDIFF(CURDATE(), DATE(s.plan_expires_at)) BETWEEN 0 AND 1
+          AND NOT EXISTS (SELECT 1 FROM plan_reminders r WHERE r.student_id = s.id AND r.expires_on = DATE(s.plan_expires_at) AND r.stage = 0)
         ORDER BY s.plan_expires_at ASC, s.id ASC LIMIT ?`,
       [MAX_PER_RUN],
     );

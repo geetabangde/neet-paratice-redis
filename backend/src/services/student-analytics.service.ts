@@ -52,16 +52,17 @@ export interface StudentTestHistoryItem {
   title: string;
   kind: "grand" | "mini" | "subject";
   pattern: "NEET" | "INICET";
-  score: number;
   totalMarks: number;
-  percent: number;
-  correct: number;
-  incorrect: number;
-  unattempted: number;
   completedAt: string;
   timeTakenMinutes: number;
-  rank: number;
-  finishedBy: number;
+  // The result is null when the test is locked (canReview false): the plan that opened it has ended
+  score: number | null;
+  percent: number | null;
+  correct: number | null;
+  incorrect: number | null;
+  unattempted: number | null;
+  rank: number | null;
+  finishedBy: number | null;
   canReview: boolean;
 }
 
@@ -256,23 +257,26 @@ export async function getStudentPerformanceAnalytics(studentId: number): Promise
       title: row.title,
       kind: row.kind,
       pattern: row.pattern,
-      score,
       totalMarks,
-      percent,
-      correct: Number(row.correct),
-      incorrect: Number(row.incorrect),
-      unattempted: Number(row.unattempted),
       completedAt: row.completedAt,
       timeTakenMinutes: Math.min(Number(row.durationMinutes), rawMinutes),
-      rank: Number(row.rank),
-      finishedBy: Number(row.finishedBy),
+      // The same rule as the review and the leaderboard of this test: nothing of the result leaves the server when it is locked
+      score: canReview ? score : null,
+      percent: canReview ? percent : null,
+      correct: canReview ? Number(row.correct) : null,
+      incorrect: canReview ? Number(row.incorrect) : null,
+      unattempted: canReview ? Number(row.unattempted) : null,
+      rank: canReview ? Number(row.rank) : null,
+      finishedBy: canReview ? Number(row.finishedBy) : null,
       canReview,
     };
   });
 
   const testsAttempted = testHistory.length;
-  const averageTestPercent = testsAttempted > 0 ? Math.round(testHistory.reduce((s, t) => s + t.percent, 0) / testsAttempted) : 0;
-  const bestTestPercent = testHistory.reduce((best, t) => Math.max(best, t.percent), 0);
+  // Average and best are of the results the student may see
+  const percents = testHistory.flatMap((t) => (t.percent === null ? [] : [t.percent]));
+  const averageTestPercent = percents.length > 0 ? Math.round(percents.reduce((sum, percent) => sum + percent, 0) / percents.length) : 0;
+  const bestTestPercent = percents.reduce((best, percent) => Math.max(best, percent), 0);
 
   return {
     summary: {

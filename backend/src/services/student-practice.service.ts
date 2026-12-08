@@ -3,6 +3,7 @@ import { pool } from "../config/db";
 import { OPTION_KEYS, type OptionKey, type QuestionType } from "./question.service";
 import { hasPaidPlan } from "./student-plan.service";
 import { slugify } from "./student-content.service";
+import { testDurationOverrideSeconds } from "../utils/test-duration";
 
 // A student practises the published questions of one topic. A question is available only while its topic,
 // the module of the topic and the subject are all active.
@@ -88,8 +89,7 @@ export async function getPracticeTopic(topicId: number): Promise<PracticeTopic |
     [topicId],
   );
   const row = rows[0];
-  const rawOverride = Number(process.env.TEST_DURATION_SECONDS?.trim());
-  const durationSeconds = Number.isInteger(rawOverride) && rawOverride > 0 ? rawOverride : undefined;
+  const durationSeconds = testDurationOverrideSeconds() ?? undefined;
   return row
     ? {
         id: row.id,

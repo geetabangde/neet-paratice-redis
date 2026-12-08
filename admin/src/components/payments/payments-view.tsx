@@ -25,7 +25,7 @@ import { PaymentDetailsModal } from "./payment-details-modal";
 const PAGE_SIZE = 10;
 
 export function PaymentsView() {
-  const { payments, plans, students, contentStatus, reloadContent } = useAdminStore();
+  const { payments, paymentTotals, plans, students, contentStatus, reloadContent } = useAdminStore();
   const toast = useToast();
 
   const [query, setQuery] = useState("");
@@ -57,9 +57,6 @@ export function PaymentsView() {
     })
     .sort((a, b) => b.paidAt.localeCompare(a.paidAt) || b.id.localeCompare(a.id));
   const pagination = usePagination(filtered, PAGE_SIZE);
-
-  const sum = (list: Payment[]) => list.reduce((total, p) => total + p.amount, 0);
-  const by = (value: Payment["status"]) => payments.filter((p) => p.status === value);
 
   const exportCsv = () => {
     const cell = (value: string | number) => {
@@ -138,7 +135,11 @@ export function PaymentsView() {
     <>
       <PageHeader
         title="Payments"
-        description="Every transaction made by students."
+        description={
+          paymentTotals.transactions > payments.length
+            ? `The latest ${payments.length} of ${paymentTotals.transactions} transactions. The totals below count all of them.`
+            : "Every transaction made by students."
+        }
         actions={
           <Button variant="outline" onClick={exportCsv} disabled={filtered.length === 0}>
             Export payments
@@ -147,9 +148,9 @@ export function PaymentsView() {
       />
 
       <section aria-label="Payment totals" className="mb-6 grid gap-4 sm:grid-cols-3">
-        <StatCard label="Collected" value={`₹${formatCompact(sum(by("success")))}`} icon={IndianRupee} tone="emerald" />
-        <StatCard label="Pending" value={`₹${formatCompact(sum(by("pending")))}`} icon={Clock} tone="amber" />
-        <StatCard label="Failed" value={String(by("failed").length)} icon={XCircle} tone="rose" />
+        <StatCard label="Collected" value={`₹${formatCompact(paymentTotals.collected)}`} icon={IndianRupee} tone="emerald" />
+        <StatCard label="Pending" value={`₹${formatCompact(paymentTotals.pending)}`} icon={Clock} tone="amber" />
+        <StatCard label="Failed" value={String(paymentTotals.failed)} icon={XCircle} tone="rose" />
       </section>
 
       {contentStatus === "error" ? (

@@ -1,7 +1,7 @@
 "use client";
 
 import { ImagePlus, Trash2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { checkImageFile, IMAGE_TYPES, imageUrl, uploadQuestionImage } from "@/lib/images-api";
 import { extractImageToken, withOptionImage, withoutOptionImages } from "@/lib/rich-text";
@@ -19,6 +19,12 @@ export function OptionImagePicker({ optionKey, value, onChange }: OptionImagePic
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string>();
   const token = extractImageToken(value);
+  // The upload takes a while and the admin may go on typing in the option: the picture must be added to the text as it is
+  // when the upload ends, not as it was when the file was chosen
+  const latest = useRef({ value, onChange });
+  useEffect(() => {
+    latest.current = { value, onChange };
+  });
 
   async function pick(file: File | undefined) {
     if (!file) return;
@@ -35,7 +41,7 @@ export function OptionImagePicker({ optionKey, value, onChange }: OptionImagePic
       setError(result.message);
       return;
     }
-    onChange(withOptionImage(value, result.data.token, `Option ${optionKey} image`));
+    latest.current.onChange(withOptionImage(latest.current.value, result.data.token, `Option ${optionKey} image`));
   }
 
   return (
