@@ -110,6 +110,14 @@ Admin accounts:
 
 - Admin settings > Admin accounts adds another admin, who gets an email with a link to set a password. **It asks for your own current password** (only wrong passwords count against the limit, 5 in 15 minutes). If the email cannot be sent, the panel says so; the new admin can then use "Forgot password" once email works.
 
+Activity log (who changed what):
+
+- **Activity Log** in the admin menu (System) lists every change an admin made in the panel that worked, newest first: when, who (name and email), what was done (created, updated, deleted, published, unpublished, reordered, imported), to which kind of item (subject, module, topic, question, test, a question or part of a test, plan, student, admin) and its name. It can be searched, filtered by kind of item, action and admin, and is paged by the server.
+- It is written by one middleware (`src/middleware/activity.middleware.ts`) that sits behind the admin login, so every change route is covered without each screen doing anything. Reading, a refused change (an error answer) and picture uploads leave no line.
+- **Details:** for an update the names of the fields that were changed ("fields: name, description"), and a change of status ("status: active to inactive"). A test that goes from draft to published (or back) is logged as "published" / "unpublished", only when its status really changed. **What was typed is never kept**, so no password, OTP or token can end up in the log (the fields whose name looks like one are left out too).
+- The admin's name and email are copied into the line, so it still reads well after that admin is removed (the filter then calls them "Removed admins"). The table is `admin_activity`, made by the backend when it starts. Old lines are not deleted by themselves.
+- A change made by a student or by the server itself (a payment, a reminder email) is not an admin change and is not in this log. Signing in and out is not in it either.
+
 Admin profile:
 
 - Admin settings > Admin profile saves the admin's name, email, mobile number and a short "About" text (`PATCH /api/admin/profile`; the `admins.phone` and `admins.about` columns are made by the backend when it starts). The name in the top bar changes at once.

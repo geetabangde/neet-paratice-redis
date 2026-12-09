@@ -3,6 +3,7 @@
 // It needs no database connection and contains no secrets. The admin account is made separately
 // (npm run admin:sql), because it needs a password hash.
 import { mkdirSync, writeFileSync } from "node:fs";
+import { CREATE_ACTIVITY_TABLE } from "../services/admin-activity.service";
 import { CREATE_ADMIN_SESSIONS_TABLE } from "../services/admin-session.service";
 import { CREATE_ADMINS_TABLE, CREATE_ADMIN_RESET_TABLE } from "../services/auth.service";
 import { CREATE_BOOKMARKS_TABLE } from "../services/bookmark.service";
@@ -28,6 +29,7 @@ const tables = [
   CREATE_ADMINS_TABLE,
   CREATE_ADMIN_RESET_TABLE,
   CREATE_ADMIN_SESSIONS_TABLE,
+  CREATE_ACTIVITY_TABLE,
   CREATE_SUBJECTS_TABLE,
   CREATE_MODULES_TABLE,
   CREATE_TOPICS_TABLE,

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { adminLogoutAll, changePasswordHandler, createAdminHandler, getAdminProfile, listAdminsHandler, updateAdminProfileHandler } from "../controllers/auth.controller";
+import { listActivityHandler } from "../controllers/activity.controller";
 import { getAnalyticsHandler, getDashboardHandler } from "../controllers/analytics.controller";
 import { uploadImageHandler } from "../controllers/image.controller";
 import { listPaymentsHandler } from "../controllers/payment-admin.controller";
@@ -11,6 +12,7 @@ import { planRouter } from "./plan.routes";
 import { questionRouter } from "./question.routes";
 import { testRouter } from "./test.routes";
 import { topicRouter } from "./topic.routes";
+import { logAdminActivity } from "../middleware/activity.middleware";
 import { requireAdmin } from "../middleware/auth.middleware";
 import { adminChangePasswordLimiter } from "../middleware/rate-limit.middleware";
 
@@ -18,6 +20,8 @@ export const adminRouter = Router();
 
 // Every route in this file needs a valid admin token
 adminRouter.use(requireAdmin);
+// Every change an admin makes that works is written to the activity log (who did what to what)
+adminRouter.use(logAdminActivity);
 adminRouter.get("/profile", getAdminProfile);
 // The signed-in admin saves their own name, email, phone and about text. A new email needs the current password; the limiter counts only wrong passwords.
 adminRouter.patch("/profile", adminChangePasswordLimiter, updateAdminProfileHandler);
@@ -41,3 +45,5 @@ adminRouter.get("/payments", listPaymentsHandler);
 adminRouter.post("/images", uploadImageHandler);
 adminRouter.get("/analytics", getAnalyticsHandler);
 adminRouter.get("/dashboard", getDashboardHandler);
+// The activity log: what the admins changed, newest first
+adminRouter.get("/activity", listActivityHandler);

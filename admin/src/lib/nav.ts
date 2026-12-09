@@ -4,6 +4,7 @@ import {
   ClipboardList,
   Crown,
   FileQuestion,
+  History,
   LayoutDashboard,
   Settings,
   BookOpen,
@@ -55,6 +56,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     title: "System",
     items: [
+      { label: "Activity Log", href: "/activity", icon: History },
       { label: "Admin Settings", href: "/settings", icon: Settings },
     ],
   },

@@ -241,20 +241,27 @@ ${adminTableRows(rows)}
   return { subject, text, html };
 }
 
+// The warning email after a password change or reset. The password has been changed by now, so whatever goes wrong here (the text of
+// the email, or the mail server) is only written to the log: it must never turn a done change into an error for the admin.
 function notifyPasswordChanged(name: string, to: string, mode: "changed" | "reset", meta?: SessionMeta): void {
-  const base = adminBaseUrl();
-  const changedAt = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZoneName: "short" }).format(new Date());
-  const mail = buildAdminPasswordChangedEmail({
-    name,
-    mode,
-    changedAt,
-    device: describeDevice(meta),
-    resetUrl: `${base}/forgot-password`,
-    settingsUrl: `${base}/settings`,
-  });
-  sendMail({ to, ...mail }, { description: "admin password-changed email" }).catch((error: unknown) => {
-    console.error("Admin password changed email failed:", error instanceof Error ? error.message : error);
-  });
+  try {
+    const base = adminBaseUrl();
+    // The pieces are named one by one: dateStyle / timeStyle cannot be mixed with timeZoneName (it is an error)
+    const changedAt = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(new Date());
+    const mail = buildAdminPasswordChangedEmail({
+      name,
+      mode,
+      changedAt,
+      device: describeDevice(meta),
+      resetUrl: `${base}/forgot-password`,
+      settingsUrl: `${base}/settings`,
+    });
+    sendMail({ to, ...mail }, { description: "admin password-changed email" }).catch((error: unknown) => {
+      console.error("Admin password changed email failed:", error instanceof Error ? error.message : error);
+    });
+  } catch (error) {
+    console.error("Admin password changed email could not be made:", error instanceof Error ? error.message : error);
+  }
 }
 
 // ================= New admin account / welcome =================

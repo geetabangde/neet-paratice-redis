@@ -1,4 +1,5 @@
 import { pool } from "../config/db";
+import { CREATE_ACTIVITY_TABLE } from "./admin-activity.service";
 import { CREATE_ADMIN_SESSIONS_TABLE } from "./admin-session.service";
 import { CREATE_WEEKLY_DIGEST_TABLE } from "./admin-digest.service";
 import { CREATE_ADMINS_TABLE, CREATE_ADMIN_RESET_TABLE, migrateAdminPasswordChangedAt, migrateAdminProfileColumns } from "./auth.service";
@@ -34,6 +35,7 @@ export async function ensureDbReady(): Promise<DbReadyReport> {
   await pool.query(CREATE_ADMINS_TABLE);
   await pool.query(CREATE_ADMIN_RESET_TABLE);
   await pool.query(CREATE_ADMIN_SESSIONS_TABLE);
+  await pool.query(CREATE_ACTIVITY_TABLE);
   await pool.query(CREATE_WEEKLY_DIGEST_TABLE);
   await pool.query(CREATE_SUBJECTS_TABLE);
   await pool.query(CREATE_MODULES_TABLE);
