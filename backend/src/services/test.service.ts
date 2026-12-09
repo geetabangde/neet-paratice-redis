@@ -10,7 +10,9 @@ import {
 import { CREATE_PAPER_TABLE, countPaperQuestions } from "./test-paper.service";
 import { CREATE_SECTION_TABLE, countSections } from "./test-section.service";
 
-export type TestStatus = "draft" | "published" | "completed";
+// A test is a draft (students do not see it) or published (students see it from its start date and it shows as ended after its end date).
+// The database column also still allows "completed" from the time an admin could mark a test so: such a test is made published when the server starts.
+export type TestStatus = "draft" | "published";
 export type TestKind = "grand" | "mini" | "subject";
 export type TestPattern = "NEET" | "INICET";
 // Marks taken off for a wrong answer, as a share of the marks of a right answer: a third or a quarter
@@ -253,6 +255,13 @@ export async function migrateNegativeRatio(): Promise<boolean> {
   );
   await pool.query("UPDATE tests SET negative_marking = ROUND(marks_per_question / IF(negative_ratio = '1/3', 3, 4), 2)");
   return true;
+}
+
+// The "completed" status is gone: how far a test is (not started, open, ended) follows from its start and end dates. A test that was marked
+// completed stays visible to students, so it becomes published. Safe to run again.
+export async function migrateCompletedTests(): Promise<number> {
+  const [result] = await pool.query<ResultSetHeader>("UPDATE tests SET status = 'published' WHERE status = 'completed'");
+  return result.affectedRows;
 }
 
 // Adds time_zone column on existing databases so scheduled tests know which time zone their start/end use.

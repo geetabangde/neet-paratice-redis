@@ -40,7 +40,6 @@ export const QuestionStatusBadge = createStatusBadge<QuestionStatus>({
 export const TestStatusBadge = createStatusBadge<TestStatus>({
   draft: { label: "Draft", tone: "amber" },
   published: { label: "Published", tone: "blue" },
-  completed: { label: "Completed", tone: "green" },
 });
 
 export const PaymentStatusBadge = createStatusBadge<PaymentStatus>({

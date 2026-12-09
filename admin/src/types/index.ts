@@ -118,7 +118,7 @@ export interface QuestionCounts {
 
 // ---- Tests and results ----------------------------------------------------------------
 
-export type TestStatus = "draft" | "published" | "completed";
+export type TestStatus = "draft" | "published";
 // Where a test shows in the student Test Series
 export type TestKind = "grand" | "mini" | "subject";
 export type TestPattern = "NEET" | "INICET";

@@ -13,7 +13,7 @@ import { CREATE_ATTEMPT_TABLES } from "./test-attempt.service";
 import { migrateOptionColumns, sanitizeStoredRichText } from "./rich-text.service";
 import { migrateTestQuestionImage, migrateTestQuestions } from "./test-paper.service";
 import { migrateTestSections } from "./test-section.service";
-import { CREATE_TEST_TABLES, migrateNegativeRatio, migrateTestKind, migrateTestTimeZone } from "./test.service";
+import { CREATE_TEST_TABLES, migrateCompletedTests, migrateNegativeRatio, migrateTestKind, migrateTestTimeZone } from "./test.service";
 import { CREATE_ANSWERS_TABLE } from "./student-practice.service";
 import { CREATE_PURCHASE_TABLES, migratePaymentOrderMail, migratePaymentTracking, migratePlanSourceTest } from "./student-plan.service";
 import { CREATE_STUDENT_TABLES, migrateStudentPassword } from "./student.service";
@@ -59,6 +59,8 @@ export async function ensureDbReady(): Promise<DbReadyReport> {
   // An older database typed the negative marks as a number: it becomes 1/3 or 1/4 of the marks
   await migrateNegativeRatio();
   await migrateTestTimeZone();
+  // Tests that an admin marked "completed" (an option that was removed) are published tests now
+  await migrateCompletedTests();
   await migrateTopicDuration();
   // An older database made tests out of QBank questions: every test gets its own copy of its questions
   const copied = await migrateTestQuestions();

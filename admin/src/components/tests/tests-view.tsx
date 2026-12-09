@@ -1,6 +1,6 @@
 "use client";
 
-import { ClipboardList, ListChecks, Pencil, Plus, Rocket, Trash2 } from "lucide-react";
+import { ClipboardList, EyeOff, ListChecks, Pencil, Plus, Rocket, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { deleteTest, updateTest } from "@/lib/tests-api";
@@ -37,6 +37,7 @@ export function TestsView() {
   const [status, setStatus] = useState<StatusFilter>("all");
   const [kind, setKind] = useState<KindFilter>("grand");
   const [deleting, setDeleting] = useState<MockTest | null>(null);
+  const [unpublishing, setUnpublishing] = useState<MockTest | null>(null);
 
   const term = query.trim().toLowerCase();
   const filtered = tests.items.filter((test) => {
@@ -55,7 +56,7 @@ export function TestsView() {
     if (!result.ok) return toast({ title: "Could not change the status", description: result.message, tone: "error" });
     tests.update(test.id, result.data);
     toast({
-      title: next === "published" ? "Test published" : "Test marked as completed",
+      title: next === "published" ? "Test published" : "Test unpublished",
       description: test.title,
     });
   }
@@ -114,7 +115,7 @@ export function TestsView() {
     <>
       <PageHeader
         title="Test management"
-        description="Create a test, then use its Questions button to write its questions. Publish it when it is ready."
+        description="Create a test, then use its Questions button to write its questions. Publish it when it is ready; unpublish it to take it back from students."
         actions={
           <Link href="/tests/new" className={buttonStyles()}>
             <Plus className="h-4 w-4" aria-hidden="true" />
@@ -150,7 +151,6 @@ export function TestsView() {
                 { value: "all", label: "All", count: ofKind.length },
                 { value: "draft", label: "Draft", count: countOf("draft") },
                 { value: "published", label: "Published", count: countOf("published") },
-                { value: "completed", label: "Completed", count: countOf("completed") },
               ]}
             />
           </>
@@ -191,12 +191,33 @@ export function TestsView() {
             ];
             if (test.status === "draft") {
               actions.unshift({ label: `Publish ${test.title}`, icon: Rocket, onClick: () => void changeStatus(test, "published") });
+            } else {
+              actions.unshift({ label: `Unpublish ${test.title}`, icon: EyeOff, onClick: () => setUnpublishing(test) });
             }
             actions.push({ label: `Delete ${test.title}`, icon: Trash2, onClick: () => setDeleting(test), danger: true });
             return <RowActions actions={actions} />;
           }}
         />
       </ListCard>
+
+      <ConfirmDialog
+        open={unpublishing !== null}
+        onClose={() => setUnpublishing(null)}
+        onConfirm={() => {
+          if (unpublishing) void changeStatus(unpublishing, "draft");
+        }}
+        title="Unpublish this test?"
+        description={
+          unpublishing ? (
+            <>
+              <strong className="text-slate-900">{unpublishing.title}</strong> becomes a draft: students no longer see it, and cannot start it.
+              Attempts that were made stay in Test results. You can publish it again.
+            </>
+          ) : null
+        }
+        confirmLabel="Unpublish"
+        tone="primary"
+      />
 
       <ConfirmDialog
         open={deleting !== null}

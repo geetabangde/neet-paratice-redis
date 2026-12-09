@@ -375,7 +375,7 @@ async function add(): Promise<void> {
     }));
   type DemoTest = { title: string; status: TestStatus; questions: number; minutes: number; start: string; end: string; ratio: "1/3" | "1/4"; parts?: DemoPart[] };
   const tests: DemoTest[] = [
-    { title: `${DEMO_PREFIX} Grand Test 1 - NEET Pattern`, status: "completed", questions: 50, minutes: 180, start: when(-30, 9), end: when(-30, 12), ratio: "1/3", parts: makeParts(5, 36, 10) },
+    { title: `${DEMO_PREFIX} Grand Test 1 - NEET Pattern`, status: "published", questions: 50, minutes: 180, start: when(-30, 9), end: when(-30, 12), ratio: "1/3", parts: makeParts(5, 36, 10) },
     { title: `${DEMO_PREFIX} Grand Test 2 - INICET Pattern`, status: "published", questions: 50, minutes: 180, start: when(-1, 9), end: when(30, 23, 59), ratio: "1/3", parts: makeParts(5, 36, 10) },
     { title: `${DEMO_PREFIX} Grand Test 3 - NEET Pattern`, status: "published", questions: 50, minutes: 180, start: when(7, 9), end: when(7, 12), ratio: "1/3", parts: makeParts(5, 36, 10) },
     { title: `${DEMO_PREFIX} Anatomy Subject Test`, status: "published", questions: 20, minutes: 30, start: when(-1, 9), end: when(30, 23, 59), ratio: "1/4" },
@@ -389,7 +389,7 @@ async function add(): Promise<void> {
     { title: `${DEMO_PREFIX} Pathology Subject Test`, status: "published", questions: 20, minutes: 30, start: when(-1, 9), end: when(30, 23, 59), ratio: "1/4" },
     { title: `${DEMO_PREFIX} Pharmacology Subject Test`, status: "published", questions: 20, minutes: 30, start: when(-1, 9), end: when(30, 23, 59), ratio: "1/3" },
     { title: `${DEMO_PREFIX} Microbiology Subject Test`, status: "published", questions: 20, minutes: 30, start: when(-1, 9), end: when(30, 23, 59), ratio: "1/4" },
-    { title: `${DEMO_PREFIX} Community Medicine Subject Test`, status: "completed", questions: 20, minutes: 30, start: when(-20, 9), end: when(-10, 23, 59), ratio: "1/3" },
+    { title: `${DEMO_PREFIX} Community Medicine Subject Test`, status: "published", questions: 20, minutes: 30, start: when(-20, 9), end: when(-10, 23, 59), ratio: "1/3" },
     // Two tests that are open now and have parts: five parts like the real exam screen, and a short one (1 minute a part) to see a part end and the next one open
     { title: `${DEMO_PREFIX} Grand Test 4 - 5 Parts (NEET Pattern)`, status: "published", questions: 50, minutes: 180, start: when(-1, 9), end: when(30, 23, 59), ratio: "1/3", parts: makeParts(5, 36, 10) },
     { title: `${DEMO_PREFIX} Quick Part Test - 1 minute per part`, status: "published", questions: 12, minutes: 3, start: when(-1, 9), end: when(30, 23, 59), ratio: "1/4", parts: makeParts(3, 1, 4) },

@@ -160,7 +160,7 @@ export function TestForm({ test }: { test?: MockTest }) {
             {editing ? (
               <p className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
                 Status: <TestStatusBadge status={test.status} />
-                <span className="text-slate-500">Publish or complete the test from the list.</span>
+                <span className="text-slate-500">Publish or unpublish the test from the list.</span>
               </p>
             ) : null}
 

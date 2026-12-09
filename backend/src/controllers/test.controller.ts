@@ -101,8 +101,8 @@ function parseFields(body: unknown): Parsed {
     value.timeZone = normalizeTimeZone(data.timeZone);
   }
   if (data.status !== undefined) {
-    if (data.status !== "draft" && data.status !== "published" && data.status !== "completed") {
-      return bad("Status must be draft, published or completed");
+    if (data.status !== "draft" && data.status !== "published") {
+      return bad("Status must be draft or published");
     }
     value.status = data.status as TestStatus;
   }
@@ -115,7 +115,7 @@ const FAILED = { success: false, message: "Something went wrong" };
 type Prepared = { ok: true; input: MockTestInput } | { ok: false; message: string };
 
 // Applies the rules to a finished test (the saved test with the changes merged in). "questionCount" is how many questions
-// the test has now: a test needs at least one before it can be published or marked completed.
+// the test has now: a test needs at least one before it can be published.
 function prepare(test: Fields, questionCount: number): Prepared {
   if (!test.title) return { ok: false, message: "Give the test a title" };
   if (test.durationMinutes === undefined) return { ok: false, message: "Enter the duration in minutes" };
