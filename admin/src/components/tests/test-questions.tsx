@@ -294,15 +294,16 @@ function QuestionAuthor({ test }: { test: MockTest }) {
             <li key={question.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
               <div className="flex flex-wrap items-start gap-3">
                 <span className="flex h-8 min-w-8 items-center justify-center rounded-lg bg-indigo-50 px-2 text-sm font-semibold text-indigo-700">{index + 1}</span>
-                <div className="min-w-0 flex-1 basis-64">
-                  <RichText value={question.text} className="text-sm font-medium text-slate-900" />
+                {/* The picture of the question is on the left and the text beside it, like in the Question Bank list */}
+                <div className="flex min-w-0 flex-1 basis-64 items-start gap-3">
                   {question.imageToken ? (
-                    <a href={imageUrl(question.imageToken)} target="_blank" rel="noopener noreferrer" title="Open the image" className="mt-2 inline-block">
+                    <a href={imageUrl(question.imageToken)} target="_blank" rel="noopener noreferrer" title="Open the image" className="shrink-0">
                       {/* The picture comes from the API, not from this panel: a plain <img> shows it */}
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={imageUrl(question.imageToken)} alt={`Image of question ${index + 1}`} loading="lazy" className="max-h-32 max-w-full rounded-md border border-slate-200 bg-white object-contain" />
+                      <img src={imageUrl(question.imageToken)} alt={`Image of question ${index + 1}`} loading="lazy" className="max-h-32 max-w-56 rounded-md border border-slate-200 bg-white object-contain" />
                     </a>
                   ) : null}
+                  <RichText value={question.text} className="min-w-0 flex-1 text-sm font-medium text-slate-900" />
                 </div>
                 <div className="flex items-center gap-1">
                   {question.type === "multiple" ? <Badge tone="violet">Multiple answer</Badge> : null}
