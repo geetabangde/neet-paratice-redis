@@ -13,6 +13,15 @@ import type { ToggleBookmark } from "./useToggleBookmark";
 
 const LETTERS: Letter[] = ["A", "B", "C", "D"];
 
+// The review can show every question, or only the right ones, the wrong ones or the ones that were not answered
+type ReviewFilter = "all" | "right" | "wrong" | "unanswered";
+const REVIEW_FILTERS: { key: ReviewFilter; label: string; dot: string }[] = [
+  { key: "all", label: "All", dot: "" },
+  { key: "right", label: "Right", dot: "bg-green-500" },
+  { key: "wrong", label: "Wrong", dot: "bg-red-400" },
+  { key: "unanswered", label: "Unanswered", dot: "bg-slate-300" },
+];
+
 // What a screen needs to know after the student answered: what was chosen, and what the server said
 type Answered = { selected: Letter[]; feedback: AnswerFeedback };
 
@@ -56,6 +65,7 @@ export default function PracticeView({ title, questions, durationMinutes, durati
   const [resultOpen, setResultOpen] = useState(false);
   // The review: after "Review answer" every question is shown again with the right answer, the answer the student gave and the explanation
   const [reviewing, setReviewing] = useState(false);
+  const [reviewFilter, setReviewFilter] = useState<ReviewFilter>("all");
   const [revealed, setRevealed] = useState<Record<number, RevealedAnswer>>({});
   const [revealing, setRevealing] = useState(false);
   // Exam mode: the module was submitted (all the answers are marked now), the "Submit?" box, and the answers being sent
@@ -72,7 +82,18 @@ export default function PracticeView({ title, questions, durationMinutes, durati
   // What is known about the question: what the server said to the answer, or (in the review) the right answer it revealed
   const known: { correct: Letter[]; explanation: string; percents: Record<Letter, number> } | undefined = result?.feedback ?? (reviewing ? revealed[question.id] : undefined);
   const picked = result?.selected ?? (reviewing ? [] : (draft[question.id] ?? []));
-  const isLast = index === questions.length - 1;
+  // The questions that are on offer (their numbers in the module): all of them, or in the review the ones of the chosen filter
+  const verdictOf = (id: number): Exclude<ReviewFilter, "all"> => (answered[id] ? (answered[id].feedback.isCorrect ? "right" : "wrong") : "unanswered");
+  const reviewCounts: Record<ReviewFilter, number> = {
+    all: questions.length,
+    right: questions.filter((q) => verdictOf(q.id) === "right").length,
+    wrong: questions.filter((q) => verdictOf(q.id) === "wrong").length,
+    unanswered: questions.filter((q) => verdictOf(q.id) === "unanswered").length,
+  };
+  const activeFilter: ReviewFilter = reviewing && reviewCounts[reviewFilter] > 0 ? reviewFilter : "all";
+  const shown = questions.map((_, i) => i).filter((i) => activeFilter === "all" || verdictOf(questions[i].id) === activeFilter);
+  const position = Math.max(0, shown.indexOf(index));
+  const isLast = position === shown.length - 1;
   // In exam mode, until the module is submitted nothing is marked
   const examRunning = mode === "exam" && !examDone;
 
@@ -125,6 +146,15 @@ export default function PracticeView({ title, questions, durationMinutes, durati
     setBookmarked((prev) => ({ ...prev, [question.id]: next }));
   }
 
+  // The question on screen stays when it belongs to the new filter; otherwise the review goes to the first question that does
+  function chooseFilter(next: ReviewFilter) {
+    setError(null);
+    setReviewFilter(next);
+    if (next === "all" || verdictOf(question.id) === next) return;
+    const first = questions.findIndex((q) => verdictOf(q.id) === next);
+    if (first !== -1) setIndex(first);
+  }
+
   function goTo(next: number) {
     setError(null);
     setIndex(next);
@@ -143,6 +173,7 @@ export default function PracticeView({ title, questions, durationMinutes, durati
       else setError(outcome.message);
     }
     setReviewing(true);
+    setReviewFilter("all");
     setIndex(0);
     setResultOpen(false);
   }
@@ -177,6 +208,7 @@ export default function PracticeView({ title, questions, durationMinutes, durati
     setExamDone(false);
     setRevealed({});
     setReviewing(false);
+    setReviewFilter("all");
     setDraft({});
     setError(null);
     setIndex(0);
@@ -191,6 +223,14 @@ export default function PracticeView({ title, questions, durationMinutes, durati
           <h1 className="text-xl font-bold">{title}</h1>
           <h2 className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold uppercase text-slate-500">
             <span>MCQs · Question {index + 1} of {questions.length}</span>
+            {activeFilter !== "all" ? (
+              <>
+                <span>·</span>
+                <span className="text-slate-700">
+                  {position + 1} of {shown.length} {activeFilter}
+                </span>
+              </>
+            ) : null}
             {examRunning ? (
               <>
                 <span>·</span>
@@ -229,8 +269,31 @@ export default function PracticeView({ title, questions, durationMinutes, durati
       </div>
 
       <section aria-labelledby="practice-question" className="mx-auto mt-4 w-full max-w-5xl rounded-xl bg-white px-4 py-5 sm:px-8">
+        {/* The review: show every question, or only the right ones, the wrong ones or the ones that were not answered */}
+        {reviewing ? (
+          <div role="group" aria-label="Show in the review" className="mb-4 flex flex-wrap items-center gap-2">
+            {REVIEW_FILTERS.map(({ key, label, dot }) => (
+              <button
+                suppressHydrationWarning
+                key={key}
+                type="button"
+                aria-pressed={activeFilter === key}
+                disabled={key !== "all" && reviewCounts[key] === 0}
+                onClick={() => chooseFilter(key)}
+                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 ${
+                  activeFilter === key ? "border-accent bg-accent text-white" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                {dot ? <span aria-hidden="true" className={`h-2 w-2 rounded-full ${dot}`} /> : null}
+                {label} ({reviewCounts[key]})
+              </button>
+            ))}
+          </div>
+        ) : null}
+
         <ol aria-label="Questions" className="flex flex-wrap gap-1">
           {questions.map((q, i) => {
+            if (!shown.includes(i)) return null;
             const a = answered[q.id];
             const color = a
               ? a.feedback.isCorrect
@@ -452,8 +515,8 @@ export default function PracticeView({ title, questions, durationMinutes, durati
         <button
           suppressHydrationWarning
           type="button"
-          disabled={index === 0}
-          onClick={() => goTo(index - 1)}
+          disabled={position === 0}
+          onClick={() => goTo(shown[position - 1])}
           className={`${roundButtonClass} border border-slate-200 bg-white text-[#5ec6e0] hover:bg-slate-50`}
         >
           Previous
@@ -474,7 +537,7 @@ export default function PracticeView({ title, questions, durationMinutes, durati
           suppressHydrationWarning
           type="button"
           disabled={sending || submittingExam}
-          onClick={() => (isLast ? (examRunning ? setConfirmOpen(true) : setResultOpen(true)) : goTo(index + 1))}
+          onClick={() => (isLast ? (examRunning ? setConfirmOpen(true) : setResultOpen(true)) : goTo(shown[position + 1]))}
           className={`${roundButtonClass} bg-[#5ec6e0] px-8 text-white hover:bg-[#46b5d1]`}
         >
           {isLast ? (examRunning ? "Submit" : "Finish") : "Next"}
