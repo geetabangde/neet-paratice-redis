@@ -4,12 +4,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { useForm, type SubmitHandler } from "react-hook-form";
-import { OTP_LENGTH } from "@/lib/schemas/fields";
+import { Controller, useForm, type SubmitHandler } from "react-hook-form";
 import { getLoginSchema, type LoginFormValues } from "@/lib/schemas/login";
 import { requestLoginOtp, saveToken, verifyLogin } from "@/lib/studentAuth";
 import ControlledField from "./ControlledField";
 import NoticeBox from "./NoticeBox";
+import OtpInput from "./OtpInput";
 import { outlineButtonClass, primaryButtonClass } from "./styles";
 import { useOtpNotice } from "./useOtpNotice";
 
@@ -25,7 +25,7 @@ export default function LoginForm() {
     handleSubmit,
     getValues,
     reset,
-    formState: { isSubmitting },
+    formState: { isSubmitting, submitCount },
   } = useForm<LoginFormValues>({
     // React Hook Form reads the latest resolver on every render, so the rules
     // follow the screen the user is on
@@ -82,15 +82,12 @@ export default function LoginForm() {
           placeholder="10-digit mobile number"
         />
         {otpStep ? (
-          <ControlledField
+          <Controller
             control={control}
             name="otp"
-            id="login-otp"
-            label="OTP"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            placeholder={`${OTP_LENGTH}-digit OTP`}
-            maxLength={OTP_LENGTH}
+            render={({ field, fieldState }) => (
+              <OtpInput id="login-otp" label="OTP" value={field.value} onChange={field.onChange} error={fieldState.error?.message} attempt={submitCount} autoFocus />
+            )}
           />
         ) : null}
 

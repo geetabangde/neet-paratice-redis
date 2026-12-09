@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type SubmitEvent } from "react";
+import OtpInput from "@/components/auth/OtpInput";
 import { useOtpNotice } from "@/components/auth/useOtpNotice";
 import { CheckIcon } from "@/components/ui/Icons";
 import { trialPerks } from "@/data/landing";
@@ -154,29 +155,7 @@ export default function FreeTrialSection() {
               </p>
 
               <div className="mt-4">
-                <label htmlFor="trial-otp" className="text-xs text-white">
-                  OTP
-                </label>
-                <input
-                  suppressHydrationWarning
-                  id="trial-otp"
-                  name="otp"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={OTP_LENGTH}
-                  placeholder={`${OTP_LENGTH}-digit OTP`}
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value)}
-                  aria-invalid={errors.otp ? true : undefined}
-                  aria-describedby={errors.otp ? "trial-otp-error" : undefined}
-                  className={`${inputClass} ${errors.otp ? "border-rose-400" : "border-white/10"}`}
-                />
-                {errors.otp ? (
-                  <p id="trial-otp-error" className="mt-1 text-xs text-rose-300">
-                    {errors.otp}
-                  </p>
-                ) : null}
+                <OtpInput id="trial-otp" label="OTP" value={otp} onChange={setOtp} error={errors.otp} tone="dark" autoFocus />
               </div>
 
               <button

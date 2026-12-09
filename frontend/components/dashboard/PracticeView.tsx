@@ -6,6 +6,7 @@ import { BookmarkIcon, ClockIcon } from "./icons";
 import { useModalDialog } from "./useModalDialog";
 import QuestionImage from "./QuestionImage";
 import RichText from "./RichText";
+import ReviewFilterBar, { type ReviewFilter } from "./ReviewFilterBar";
 import Countdown from "./Countdown";
 import TestResult from "./TestResult";
 import Timer from "./Timer";
@@ -13,14 +14,6 @@ import type { ToggleBookmark } from "./useToggleBookmark";
 
 const LETTERS: Letter[] = ["A", "B", "C", "D"];
 
-// The review can show every question, or only the right ones, the wrong ones or the ones that were not answered
-type ReviewFilter = "all" | "right" | "wrong" | "unanswered";
-const REVIEW_FILTERS: { key: ReviewFilter; label: string; dot: string }[] = [
-  { key: "all", label: "All", dot: "" },
-  { key: "right", label: "Right", dot: "bg-green-500" },
-  { key: "wrong", label: "Wrong", dot: "bg-red-400" },
-  { key: "unanswered", label: "Unanswered", dot: "bg-slate-300" },
-];
 
 // What a screen needs to know after the student answered: what was chosen, and what the server said
 type Answered = { selected: Letter[]; feedback: AnswerFeedback };
@@ -270,26 +263,7 @@ export default function PracticeView({ title, questions, durationMinutes, durati
 
       <section aria-labelledby="practice-question" className="mx-auto mt-4 w-full max-w-5xl rounded-xl bg-white px-4 py-5 sm:px-8">
         {/* The review: show every question, or only the right ones, the wrong ones or the ones that were not answered */}
-        {reviewing ? (
-          <div role="group" aria-label="Show in the review" className="mb-4 flex flex-wrap items-center gap-2">
-            {REVIEW_FILTERS.map(({ key, label, dot }) => (
-              <button
-                suppressHydrationWarning
-                key={key}
-                type="button"
-                aria-pressed={activeFilter === key}
-                disabled={key !== "all" && reviewCounts[key] === 0}
-                onClick={() => chooseFilter(key)}
-                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 ${
-                  activeFilter === key ? "border-accent bg-accent text-white" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                {dot ? <span aria-hidden="true" className={`h-2 w-2 rounded-full ${dot}`} /> : null}
-                {label} ({reviewCounts[key]})
-              </button>
-            ))}
-          </div>
-        ) : null}
+        {reviewing ? <ReviewFilterBar active={activeFilter} counts={reviewCounts} onChange={chooseFilter} className="mb-4" /> : null}
 
         <ol aria-label="Questions" className="flex flex-wrap gap-1">
           {questions.map((q, i) => {

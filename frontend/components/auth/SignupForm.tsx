@@ -10,6 +10,7 @@ import { getSignupSchema, type SignupFormValues } from "@/lib/schemas/signup";
 import { requestSignupOtp, saveToken, verifySignup } from "@/lib/studentAuth";
 import ControlledField from "./ControlledField";
 import NoticeBox from "./NoticeBox";
+import OtpInput from "./OtpInput";
 import { outlineButtonClass, primaryButtonClass } from "./styles";
 import { useOtpNotice } from "./useOtpNotice";
 
@@ -25,7 +26,7 @@ export default function SignupForm() {
     handleSubmit,
     reset,
     getValues,
-    formState: { isSubmitting },
+    formState: { isSubmitting, submitCount },
   } = useForm<SignupFormValues>({
     // The resolver follows the screen: details first, then details + OTP
     resolver: zodResolver(getSignupSchema(otpStep)),
@@ -89,15 +90,12 @@ export default function SignupForm() {
               Enter the {OTP_LENGTH}-digit OTP for{" "}
               <span className="font-semibold text-brand-950">+91 {getValues("mobile").trim()}</span>.
             </p>
-            <ControlledField
+            <Controller
               control={control}
               name="otp"
-              id="signup-otp"
-              label="OTP"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              placeholder={`${OTP_LENGTH}-digit OTP`}
-              maxLength={OTP_LENGTH}
+              render={({ field, fieldState }) => (
+                <OtpInput id="signup-otp" label="OTP" value={field.value} onChange={field.onChange} error={fieldState.error?.message} attempt={submitCount} autoFocus />
+              )}
             />
             <button
               suppressHydrationWarning

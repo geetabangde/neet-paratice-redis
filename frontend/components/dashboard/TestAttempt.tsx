@@ -27,6 +27,7 @@ import RichText from "./RichText";
 import ExamPalette from "./ExamPalette";
 import type { PaletteStatus } from "./QuestionPalette";
 import LeaderboardDialog from "./LeaderboardDialog";
+import ReviewFilterBar, { type ReviewFilter, type ReviewVerdict } from "./ReviewFilterBar";
 import TestResult from "./TestResult";
 import { useModalDialog } from "./useModalDialog";
 
@@ -75,6 +76,8 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
   const [resultOpen, setResultOpen] = useState(attempt.status === "submitted");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [reviewing, setReviewing] = useState(false);
+  // In the review: every question, or only the right ones, the wrong ones or the ones that were not answered
+  const [reviewFilter, setReviewFilter] = useState<ReviewFilter>("all");
   // The leaderboard of this test (only for a test that is over)
   const [boardOpen, setBoardOpen] = useState(false);
   const [calculatorOpen, setCalculatorOpen] = useState(false);
@@ -98,7 +101,23 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
   // the review after the test) shows all the questions.
   const hasParts = sections.length > 0;
   const running = hasParts && !done ? (sections.find((section) => section.status === "current") ?? null) : null;
-  const visible = attempt.questions.map((_, i) => i).filter((i) => !running || attempt.questions[i].sectionId === running.id);
+  // What the review says about a question: right, wrong, or not answered
+  const verdictOf = (questionId: number): ReviewVerdict => {
+    const item = done?.review?.find((r) => r.questionId === questionId);
+    return !item || item.selected.length === 0 ? "unanswered" : item.isCorrect ? "right" : "wrong";
+  };
+  const reviewCounts: Record<ReviewFilter, number> = {
+    all: total,
+    right: attempt.questions.filter((q) => verdictOf(q.id) === "right").length,
+    wrong: attempt.questions.filter((q) => verdictOf(q.id) === "wrong").length,
+    unanswered: attempt.questions.filter((q) => verdictOf(q.id) === "unanswered").length,
+  };
+  const activeFilter: ReviewFilter = reviewing && reviewCounts[reviewFilter] > 0 ? reviewFilter : "all";
+  // The questions on offer (their numbers in the test): in a part that is running the ones of that part; in the review all of them,
+  // or only those of the chosen filter
+  const visible = attempt.questions
+    .map((_, i) => i)
+    .filter((i) => (!running || attempt.questions[i].sectionId === running.id) && (activeFilter === "all" || verdictOf(attempt.questions[i].id) === activeFilter));
   const place = visible.indexOf(index);
   const isLast = place === visible.length - 1;
   const partNameOf = (sectionId: number | null) => sections.find((section) => section.id === sectionId)?.name ?? null;
@@ -245,6 +264,15 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
         Object.entries(prev).filter(([id]) => Number(id) !== questionId),
       ),
     );
+  }
+
+  // The question on screen stays when it belongs to the new filter; otherwise the review goes to the first question that does
+  function chooseFilter(next: ReviewFilter) {
+    setError(null);
+    setReviewFilter(next);
+    if (next === "all" || verdictOf(question.id) === next) return;
+    const first = attempt.questions.findIndex((q) => verdictOf(q.id) === next);
+    if (first !== -1) setIndex(first);
   }
 
   function goTo(next: number) {
@@ -418,6 +446,16 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
             )}
           </div>
 
+          {reviewing ? (
+            <ReviewFilterBar
+              active={activeFilter}
+              counts={reviewCounts}
+              onChange={chooseFilter}
+              className="border-b border-slate-300 px-4 py-3 sm:px-6"
+              activeClass="border-[#2f6fa8] bg-[#2f6fa8] text-white"
+            />
+          ) : null}
+
           <div className="min-h-0 flex-1 overflow-y-auto">
             <p className="border-b border-slate-300 px-4 py-3 text-lg font-bold text-red-600 sm:px-6">
               {/* The same line for every question: the test does not tell the student that a question has more than one right answer */}
@@ -428,6 +466,11 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
                 Question no : {index + 1}
                 <span className="text-sm font-normal"> of {total}</span>
                 {reviewing && partNameOf(question.sectionId) ? <span className="ml-3 text-sm font-medium text-slate-500">{partNameOf(question.sectionId)}</span> : null}
+                {activeFilter !== "all" ? (
+                  <span className="ml-3 text-sm font-medium text-slate-500">
+                    {place + 1} of {visible.length} {activeFilter}
+                  </span>
+                ) : null}
               </p>
               <p className="text-xs font-semibold text-slate-600 sm:text-sm">
                 <span className="text-emerald-700">+{attempt.marksPerQuestion}</span>
@@ -558,8 +601,8 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
               <button
                 suppressHydrationWarning
                 type="button"
-                disabled={index === 0}
-                onClick={() => goTo(index - 1)}
+                disabled={place <= 0}
+                onClick={() => goTo(visible[place - 1])}
                 className={plain}
               >
                 Previous
@@ -581,7 +624,7 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
                 <button
                   suppressHydrationWarning
                   type="button"
-                  onClick={() => goTo(index + 1)}
+                  onClick={() => goTo(visible[place + 1])}
                   className={primary}
                 >
                   Next
