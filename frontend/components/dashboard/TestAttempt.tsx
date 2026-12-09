@@ -420,10 +420,8 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
 
           <div className="min-h-0 flex-1 overflow-y-auto">
             <p className="border-b border-slate-300 px-4 py-3 text-lg font-bold text-red-600 sm:px-6">
-              Question type :{" "}
-              {question.type === "single"
-                ? "MCQ"
-                : "MCQ (more than one answer)"}
+              {/* The same line for every question: the test does not tell the student that a question has more than one right answer */}
+              Question type : MCQ
             </p>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-300 px-4 py-3 sm:px-6">
               <p className="text-lg font-bold">
