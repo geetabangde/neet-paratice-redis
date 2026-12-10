@@ -31,7 +31,8 @@ export default function Sidebar({ onClose }: SidebarProps) {
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
   return (
-    <div className="flex h-full flex-col px-4 pb-6 pt-5">
+    // min-h-0 and overflow-y-auto: on a short window (or a zoomed browser) the sidebar scrolls, so "Log out" at the bottom can always be reached
+    <div className="flex h-full min-h-0 flex-col overflow-y-auto px-4 pb-6 pt-5">
       <div className="flex items-center justify-between">
         <Logo href="/" heightClass="h-14" />
         <button
