@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { enterFullscreen } from "@/lib/fullscreen";
 import { ArrowRightIcon, CloseIcon } from "./icons";
 import InstructionAccordion from "./InstructionAccordion";
 import { useModalDialog } from "./useModalDialog";
@@ -31,10 +33,24 @@ export default function StartTestFlow({ testId, instructions, ndaTitle, ndaParag
   const [accepted, setAccepted] = useState(false);
   const checkboxRef = useRef<HTMLInputElement>(null);
   const [popup, setPopup] = useState<Popup>(null);
+  const router = useRouter();
+  const [starting, setStarting] = useState(false);
+  const attemptHref = `/dashboard/test-series/attempt?id=${encodeURIComponent(testId)}`;
 
   const infoRef = useModalDialog(popup === "info");
   const confirmRef = useModalDialog(popup === "confirm");
   const close = () => setPopup(null);
+
+  // "Yes": the test opens in full screen. The browser only allows full screen while it answers a click, so it is asked for here,
+  // before the test page opens. If the browser says no, the test still opens and its page asks again.
+  async function startTest(event: MouseEvent) {
+    event.preventDefault();
+    if (starting) return;
+    setStarting(true);
+    await enterFullscreen();
+    close();
+    router.push(attemptHref);
+  }
 
   // After the Info pop-up: open the section that holds the agreement and focus the checkbox
   function showAgreement() {
@@ -137,6 +153,9 @@ export default function StartTestFlow({ testId, instructions, ndaTitle, ndaParag
             Once you start the test, the timer cannot be paused. You will lose your progress if you change your
             browser or device. Ensure your device has enough battery for the duration of the test.
           </p>
+          <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+            The test opens in full screen. If you leave full screen (Esc or F11), the test ends and is submitted with the answers you have saved.
+          </p>
           <div className="mt-6 grid grid-cols-2 gap-4">
             <button
               suppressHydrationWarning
@@ -147,11 +166,12 @@ export default function StartTestFlow({ testId, instructions, ndaTitle, ndaParag
               No
             </button>
             <Link
-              href={`/dashboard/test-series/attempt?id=${encodeURIComponent(testId)}`}
-              onClick={close}
+              href={attemptHref}
+              onClick={(event) => void startTest(event)}
+              aria-disabled={starting}
               className={`${primaryButtonClass} block text-center`}
             >
-              Yes
+              {starting ? "Starting..." : "Yes"}
             </Link>
           </div>
         </div>

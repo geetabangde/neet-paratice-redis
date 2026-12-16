@@ -21,7 +21,7 @@ async function Bookmarked({ params }: BookmarkPageProps) {
 
 export default function BookmarkPage({ params }: BookmarkPageProps) {
   return (
-    <DashboardShell title="QBank Edition 8">
+    <DashboardShell title="QBank">
       <Suspense fallback={<p className="mt-5 rounded-xl bg-white p-6 text-sm text-slate-600">Loading...</p>}>
         <Bookmarked params={params} />
       </Suspense>

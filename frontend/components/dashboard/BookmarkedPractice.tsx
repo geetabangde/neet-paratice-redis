@@ -94,7 +94,7 @@ export default function BookmarkedPractice({ moduleId }: { moduleId: string }) {
       <p className="mt-4 text-xs font-semibold uppercase text-accent">{module.subjectName}</p>
       <div className="mt-1 flex flex-1 flex-col">
         {/* key: another module starts from its first question */}
-        <PracticeView key={module.id} title={module.name} questions={questions} submit={submit} reveal={reveal} toggleBookmark={toggleBookmark} />
+        <PracticeView key={module.id} title={module.name} questions={questions} submit={submit} reveal={reveal} toggleBookmark={toggleBookmark} backHref="/dashboard/bookmarks" finishHref="/dashboard/bookmarks" />
       </div>
     </>
   );

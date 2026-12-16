@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function DashboardPage() {
   return (
-    <DashboardShell title="QBank Edition 8">
+    <DashboardShell title="QBank">
       <section aria-labelledby="subjects-heading">
         <h1 id="subjects-heading" className="text-2xl font-bold">
           Subjects

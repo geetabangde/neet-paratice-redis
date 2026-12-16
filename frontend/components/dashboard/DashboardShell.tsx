@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { StudentGate } from "@/components/auth/StudentGate";
+import { HEADER_LEFT, HEADER_RIGHT } from "./InHeader";
 import { MenuIcon, SearchIcon } from "./icons";
 import Sidebar from "./Sidebar";
 
@@ -56,17 +57,22 @@ function ShellFrame({ title, children }: DashboardShellProps) {
             >
               <MenuIcon className="h-6 w-6" />
             </button>
-            <p className="truncate text-base font-semibold sm:text-lg">{title}</p>
+            {/* A page can put its own buttons here (the QBank practice puts Back and Full screen): see InHeader. Empty, these take no room. */}
+            <div id={HEADER_LEFT} className="flex items-center empty:hidden" />
+            <p className="shrink-0 truncate text-base font-semibold sm:text-lg">{title}</p>
 
-            <div className="relative ml-auto w-full max-w-[16rem]">
-              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-600" />
-              <input
-                suppressHydrationWarning
-                type="search"
-                aria-label="Search"
-                placeholder="Search"
-                className="w-full rounded-full border border-slate-200 bg-white py-2 pl-9 pr-4 text-sm outline-none placeholder:text-slate-500 focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/30"
-              />
+            <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-3">
+              <div id={HEADER_RIGHT} className="flex items-center gap-2 empty:hidden" />
+              <div className="relative w-full max-w-[16rem]">
+                <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-600" />
+                <input
+                  suppressHydrationWarning
+                  type="search"
+                  aria-label="Search"
+                  placeholder="Search"
+                  className="w-full rounded-full border border-slate-200 bg-white py-2 pl-9 pr-4 text-sm outline-none placeholder:text-slate-500 focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/30"
+                />
+              </div>
             </div>
           </header>
 

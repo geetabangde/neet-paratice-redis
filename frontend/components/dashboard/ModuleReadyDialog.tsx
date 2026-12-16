@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef } from "react";
+import FullscreenLink from "./FullscreenLink";
 import { ArrowRightIcon, CloseIcon } from "./icons";
 
 export type ReadyRow = {
@@ -91,14 +91,14 @@ export default function ModuleReadyDialog({ open, onClose, rows, startHref }: Mo
         </dl>
 
         <div className="mt-8 flex justify-center">
-          <Link
+          <FullscreenLink
             href={startHref}
             onClick={onClose}
             className="inline-flex items-center gap-2 rounded-lg bg-accent px-6 py-2.5 text-xs font-semibold text-white hover:bg-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             Start Module
             <ArrowRightIcon className="h-4 w-4" />
-          </Link>
+          </FullscreenLink>
         </div>
       </div>
     </dialog>

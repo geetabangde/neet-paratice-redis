@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { fetchStudentAnalytics, type StudentAnalytics, type StudentTestHistoryItem } from "@/lib/studentContent";
 import { useStudentFetch } from "@/lib/useStudentFetch";
+import FullscreenLink from "./FullscreenLink";
 import { ArrowRightIcon, LockIcon } from "./icons";
 
 const messageClass = "mt-5 rounded-xl bg-white p-6 text-sm text-slate-600";
@@ -265,12 +266,12 @@ function AnalyticsDashboard({ analytics }: { analytics: StudentAnalytics }) {
                         PRO
                       </Link>
                     ) : (
-                      <Link
+                      <FullscreenLink
                         href={`/dashboard/${topic.subjectSlug}/topics/${topic.topicId}`}
                         className="rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent-dark hover:bg-accent hover:text-white"
                       >
                         Practise
-                      </Link>
+                      </FullscreenLink>
                     )}
                   </div>
                 </li>

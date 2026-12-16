@@ -1,17 +1,21 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { SubjectTopic } from "@/types/dashboard";
+import FullscreenLink from "./FullscreenLink";
 import ProBadge from "./ProBadge";
 
 type TopicCardProps = {
   topic: SubjectTopic;
   // Where the card leads. Leave it out while there is nowhere to go yet: the card is then a plain box.
   href?: string;
+  // The card opens a practice page: it goes to full screen (a locked topic leads to the plans, which stay in the normal window)
+  fullscreen?: boolean;
 };
 
 const boxClass = "flex items-center gap-4 rounded-xl bg-white p-2";
 
-export default function TopicCard({ topic, href }: TopicCardProps) {
+export default function TopicCard({ topic, href, fullscreen = false }: TopicCardProps) {
+  const CardLink = fullscreen ? FullscreenLink : Link;
   const content = (
     <>
       <div className="flex h-[88px] w-36 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-accent-soft">
@@ -72,12 +76,12 @@ export default function TopicCard({ topic, href }: TopicCardProps) {
   return (
     <li>
       {href ? (
-        <Link
+        <CardLink
           href={href}
           className={`${boxClass} transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}
         >
           {content}
-        </Link>
+        </CardLink>
       ) : (
         <div className={boxClass}>{content}</div>
       )}

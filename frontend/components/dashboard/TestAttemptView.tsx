@@ -4,12 +4,22 @@ import Link from "next/link";
 import { useCallback } from "react";
 import { startTestAttempt } from "@/lib/studentContent";
 import { useStudentFetch } from "@/lib/useStudentFetch";
+import DesktopOnly from "./DesktopOnly";
 import TestAttempt from "./TestAttempt";
 
 const messageClass = "m-6 rounded-xl bg-slate-50 p-6 text-sm text-slate-600";
 
-// Opens a test for the signed-in student: starts it, or continues the attempt that is already there
+// Opens a test for the signed-in student: starts it, or continues the attempt that is already there.
+// Phones get a notice instead, and the test is not started (its clock would run).
 export default function TestAttemptView({ testId }: { testId: string }) {
+  return (
+    <DesktopOnly>
+      <TestAttemptLoader testId={testId} />
+    </DesktopOnly>
+  );
+}
+
+function TestAttemptLoader({ testId }: { testId: string }) {
   // useCallback keeps the same function between renders, so the test starts once, not on every render
   const load = useCallback((token: string) => startTestAttempt(token, testId), [testId]);
   const { state, reload } = useStudentFetch(load);

@@ -22,7 +22,7 @@ async function Result({ searchParams }: ResultPageProps) {
 
 export default function PaymentResultPage({ searchParams }: ResultPageProps) {
   return (
-    <DashboardShell title="QBank Edition 8">
+    <DashboardShell title="QBank">
       <Suspense fallback={null}>
         <Result searchParams={searchParams} />
       </Suspense>

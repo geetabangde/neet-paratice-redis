@@ -118,6 +118,8 @@ export default function TopicPractice({ slug, topicId }: { slug: string; topicId
             submit={submit}
             reveal={reveal}
             toggleBookmark={toggleBookmark}
+            backHref={`/dashboard/${topic.subjectSlug}`}
+            finishHref={`/dashboard/${topic.subjectSlug}`}
           />
         </div>
       )}

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import DashboardShell from "@/components/dashboard/DashboardShell";
+import DesktopOnly from "@/components/dashboard/DesktopOnly";
 import InstructionAccordion from "@/components/dashboard/InstructionAccordion";
 import InstructionBlocks from "@/components/dashboard/InstructionBlocks";
 import StartTestFlow from "@/components/dashboard/StartTestFlow";
@@ -31,7 +32,7 @@ async function Instructions({ searchParams }: InstructionsPageProps) {
   if (!testId) redirect("/dashboard/test-series");
 
   return (
-    <>
+    <DesktopOnly>
       <InstructionAccordion title="Instructions">
         <InstructionBlocks groups={generalInstructions} />
       </InstructionAccordion>
@@ -42,13 +43,13 @@ async function Instructions({ searchParams }: InstructionsPageProps) {
         ndaTitle={ndaTitle}
         ndaParagraphs={ndaParagraphs}
       />
-    </>
+    </DesktopOnly>
   );
 }
 
 export default function TestInstructionsPage({ searchParams }: InstructionsPageProps) {
   return (
-    <DashboardShell title="QBank Edition 8">
+    <DashboardShell title="QBank">
       <h1 className="mt-1 text-2xl font-bold">Test Series</h1>
       <p className="mt-1 text-xs font-semibold uppercase">Year {testSeriesYear}</p>
 

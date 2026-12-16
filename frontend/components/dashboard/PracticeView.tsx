@@ -1,8 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
+import { enterFullscreen, leaveFullscreen, useFullscreen, useFullscreenSupported } from "@/lib/fullscreen";
 import type { AnswerFeedback, Letter, PracticeQuestion, RevealedAnswer } from "@/lib/studentContent";
-import { BookmarkIcon, ClockIcon } from "./icons";
+import InHeader, { HEADER_LEFT, HEADER_RIGHT } from "./InHeader";
+import { ArrowLeftIcon, BookmarkIcon, ClockIcon } from "./icons";
 import { useModalDialog } from "./useModalDialog";
 import QuestionImage from "./QuestionImage";
 import RichText from "./RichText";
@@ -38,6 +41,10 @@ type PracticeViewProps = {
   reveal?: RevealAnswers;
   // Saves or removes the bookmark of a question. Leave it out to show no bookmark button.
   toggleBookmark?: ToggleBookmark;
+  // Where the Back button goes. Leave it out to show no Back button.
+  backHref?: string;
+  // Where "Finish" goes at the end of the review. Leave it out and "Finish" opens the result again.
+  finishHref?: string;
 };
 
 const roundButtonClass =
@@ -46,7 +53,9 @@ const roundButtonClass =
 // Practice: one question at a time. A single-answer question is marked the moment an option is picked.
 // A multiple-answer question lets the student pick several options and then press "Check answer".
 // The right answer and the explanation come from the server only after the answer was sent.
-export default function PracticeView({ title, questions, durationMinutes, durationSeconds, submit, mode = "regular", reveal, toggleBookmark }: PracticeViewProps) {
+export default function PracticeView({ title, questions, durationMinutes, durationSeconds, submit, mode = "regular", reveal, toggleBookmark, backHref, finishHref }: PracticeViewProps) {
+  const fullscreenOk = useFullscreenSupported();
+  const fullscreen = useFullscreen();
   const [index, setIndex] = useState(0);
   const [attemptKey, setAttemptKey] = useState(0);
   const countdownSeconds = durationSeconds ?? (durationMinutes ? durationMinutes * 60 : undefined);
@@ -212,6 +221,26 @@ export default function PracticeView({ title, questions, durationMinutes, durati
   return (
     <div className="flex flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {/* Back sits in the header bar, next to the page title (InHeader) */}
+        {backHref ? (
+          <InHeader slot={HEADER_LEFT}>
+            <Link
+              href={backHref}
+              aria-label="Back"
+              onClick={(event) => {
+                // Exam mode keeps the choices only on this page until the module is submitted: ask before they are lost
+                const unsent = examRunning && Object.values(draft).some((letters) => letters.length > 0);
+                if (unsent && !window.confirm("Your answers are not submitted yet. If you leave now they are lost. Leave anyway?")) event.preventDefault();
+                // Leaving the practice brings the normal window back (it went full screen when the practice started)
+                else void leaveFullscreen();
+              }}
+              className="mr-1 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <ArrowLeftIcon className="h-4 w-4" />
+              <span className="hidden sm:inline">Back</span>
+            </Link>
+          </InHeader>
+        ) : null}
         <div className="mr-auto">
           <h1 className="text-xl font-bold">{title}</h1>
           <h2 className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold uppercase text-slate-500">
@@ -244,6 +273,23 @@ export default function PracticeView({ title, questions, durationMinutes, durati
           </h2>
         </div>
         <div className="flex items-center gap-3">
+          {/* Full screen sits in the header bar, next to Search (InHeader). Phones do not get it. */}
+          {fullscreenOk ? (
+            <InHeader slot={HEADER_RIGHT}>
+              <button
+                suppressHydrationWarning
+                type="button"
+                aria-pressed={fullscreen}
+                onClick={() => void (fullscreen ? leaveFullscreen() : enterFullscreen())}
+                className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:inline-flex"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="h-4 w-4">
+                  {fullscreen ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
+                </svg>
+                {fullscreen ? "Exit full screen" : "Full screen"}
+              </button>
+            </InHeader>
+          ) : null}
           {reviewing ? (
             <div className="rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold">Review</div>
           ) : countdownSeconds ? (
@@ -507,15 +553,22 @@ export default function PracticeView({ title, questions, durationMinutes, durati
             Submit
           </button>
         ) : null}
-        <button
-          suppressHydrationWarning
-          type="button"
-          disabled={sending || submittingExam}
-          onClick={() => (isLast ? (examRunning ? setConfirmOpen(true) : setResultOpen(true)) : goTo(shown[position + 1]))}
-          className={`${roundButtonClass} bg-[#5ec6e0] px-8 text-white hover:bg-[#46b5d1]`}
-        >
-          {isLast ? (examRunning ? "Submit" : "Finish") : "Next"}
-        </button>
+        {/* The answers were reviewed once: "Finish" now leaves, it does not open the result (and its Review button) again */}
+        {reviewing && isLast && finishHref ? (
+          <Link href={finishHref} onClick={() => void leaveFullscreen()} className={`${roundButtonClass} bg-[#5ec6e0] px-8 text-white hover:bg-[#46b5d1]`}>
+            Finish
+          </Link>
+        ) : (
+          <button
+            suppressHydrationWarning
+            type="button"
+            disabled={sending || submittingExam}
+            onClick={() => (isLast ? (examRunning ? setConfirmOpen(true) : setResultOpen(true)) : goTo(shown[position + 1]))}
+            className={`${roundButtonClass} bg-[#5ec6e0] px-8 text-white hover:bg-[#46b5d1]`}
+          >
+            {isLast ? (examRunning ? "Submit" : "Finish") : "Next"}
+          </button>
+        )}
       </div>
     </div>
   );

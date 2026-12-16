@@ -34,7 +34,7 @@ async function Solve({ searchParams }: SolvePageProps) {
 
 export default function CustomModuleSolvePage({ searchParams }: SolvePageProps) {
   return (
-    <DashboardShell title="QBank Edition 8">
+    <DashboardShell title="QBank">
       <nav aria-label="Breadcrumb" className="text-xs">
         <ol className="flex items-center gap-2">
           <li>

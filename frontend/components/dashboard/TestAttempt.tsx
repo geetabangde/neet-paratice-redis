@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useStudent } from "@/components/auth/StudentGate";
+import { enterFullscreen, leaveFullscreen, useFullscreen, useFullscreenSupported } from "@/lib/fullscreen";
 import { clearToken, getToken } from "@/lib/studentAuth";
 import {
   fetchTestAttempt,
@@ -93,6 +94,43 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
   const paperRef = useModalDialog(paperOpen);
   const instructionsRef = useModalDialog(instructionsOpen);
   const partInfoRef = useModalDialog(partInfo !== null);
+
+  // Full screen: the test runs in full screen (it was asked for when the student pressed "Yes" on the instructions page).
+  // Leaving full screen (Esc, F11) ends the test: it is submitted with the answers that were saved.
+  // Where the browser has no full screen (fullscreenOk false) nothing is forced.
+  const fullscreenOk = useFullscreenSupported();
+  const inFullscreen = useFullscreen();
+  // Set once the student has been in full screen during this test: only leaving it after that ends the test
+  const wasFullscreen = useRef(false);
+  const [leftFullscreen, setLeftFullscreen] = useState(false);
+  // The browser said no to full screen when the student pressed the button
+  const [fullscreenRefused, setFullscreenRefused] = useState(false);
+  const endBecauseFullscreenWasLeft = useEffectEvent(() => {
+    setLeftFullscreen(true);
+    void finish();
+  });
+  useEffect(() => {
+    // The test is over: the student gets the normal window back for the result and the review
+    if (done) {
+      void leaveFullscreen();
+      return;
+    }
+    if (!fullscreenOk) return;
+    if (document.fullscreenElement) wasFullscreen.current = true;
+    function onChange() {
+      if (document.fullscreenElement) {
+        wasFullscreen.current = true;
+        return;
+      }
+      if (!wasFullscreen.current) return;
+      wasFullscreen.current = false;
+      endBecauseFullscreenWasLeft();
+    }
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, [done, fullscreenOk]);
+  // A running test that is not in full screen (the page was reloaded, or the browser refused) waits behind a screen with one button
+  const needsFullscreen = fullscreenOk && !done && !inFullscreen;
 
   const question = attempt.questions[index];
   const savedHere = saved[question.id];
@@ -320,7 +358,56 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
 
   return (
     <div className="flex min-h-screen flex-col bg-white text-brand-950 lg:h-screen lg:overflow-hidden">
+      {needsFullscreen ? (
+        <div role="alertdialog" aria-labelledby="fullscreen-title" className="fixed inset-0 z-50 flex items-center justify-center bg-white p-6">
+          <div className="w-full max-w-md text-center">
+            {leftFullscreen ? (
+              <>
+                <h2 id="fullscreen-title" className="text-2xl font-bold">
+                  You left full screen
+                </h2>
+                <p role="status" className="mt-3 text-sm text-slate-700">
+                  {sending ? "Your test is being submitted..." : error ? error : "Your test is being submitted."}
+                </p>
+                {!sending && error ? (
+                  <button suppressHydrationWarning type="button" onClick={() => void finish()} className={`${primary} mt-5`}>
+                    Try again
+                  </button>
+                ) : null}
+              </>
+            ) : (
+              <>
+                <h2 id="fullscreen-title" className="text-2xl font-bold">
+                  This test runs in full screen
+                </h2>
+                <p className="mt-3 text-sm text-slate-700">
+                  Press the button to go on. If you leave full screen (Esc or F11), the test ends and is submitted with the answers you have saved.
+                </p>
+                <button
+                  suppressHydrationWarning
+                  type="button"
+                  onClick={() => {
+                    setFullscreenRefused(false);
+                    void enterFullscreen().then((entered) => setFullscreenRefused(!entered));
+                  }}
+                  className={`${primary} mt-5`}
+                >
+                  Continue in full screen
+                </button>
+                {fullscreenRefused ? (
+                  <p role="alert" className="mt-3 text-sm text-red-700">
+                    Your browser did not allow full screen. Allow it for this site, or open the test in Chrome, Edge or Firefox, then press the button again.
+                  </p>
+                ) : null}
+              </>
+            )}
+          </div>
+        </div>
+      ) : null}
       <div className="flex items-center justify-end gap-6 bg-[#1b2d57] px-5 py-3 font-serif text-lg text-white">
+        {fullscreenOk && !done ? (
+          <p className="mr-auto font-sans text-xs font-medium text-white/80">Full screen: leaving it ends the test</p>
+        ) : null}
         <button
           suppressHydrationWarning
           type="button"
@@ -682,11 +769,12 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
           className="flex flex-col border-t border-slate-300 lg:min-h-0 lg:w-[22rem] lg:shrink-0 lg:border-l lg:border-t-0"
         >
           <div className="grid grid-cols-2 border-b border-slate-400">
-            <div className="flex items-center justify-center border-r border-slate-400 p-4">
-              <span className="rounded-sm border border-slate-200 p-2 shadow-sm">
+            {/* On a short screen (a laptop) the photo box is smaller, so more question numbers fit below it */}
+            <div className="flex items-center justify-center border-r border-slate-400 p-4 [@media(max-height:820px)]:p-2">
+              <span className="rounded-sm border border-slate-200 p-2 shadow-sm [@media(max-height:820px)]:p-1">
                 <span
                   aria-hidden="true"
-                  className="flex h-24 w-24 items-center justify-center bg-[#2f6b17] text-5xl font-light text-white"
+                  className="flex h-24 w-24 items-center justify-center bg-[#2f6b17] text-5xl font-light text-white [@media(max-height:820px)]:h-14 [@media(max-height:820px)]:w-14 [@media(max-height:820px)]:text-3xl"
                 >
                   {student.name.trim().charAt(0).toUpperCase() || "S"}
                 </span>
@@ -900,6 +988,7 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
           setBoardOpen(true);
         }}
         reviewLocked={done?.reviewLocked === true}
+        notice={leftFullscreen ? "You left full screen, so the test ended and was submitted with the answers you had saved." : undefined}
         finishHref="/dashboard/test-series"
         marks={
           resultData

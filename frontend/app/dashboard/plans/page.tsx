@@ -30,7 +30,7 @@ async function PlansContent({ searchParams }: PlansPageProps) {
 
 export default function PlansPage({ searchParams }: PlansPageProps) {
   return (
-    <DashboardShell title="QBank Edition 8">
+    <DashboardShell title="QBank">
       <h1 className="text-center text-2xl font-bold sm:text-3xl">The Gold Standard for NEET PG &ndash; NExT</h1>
 
       <CurrentPlanBanner />

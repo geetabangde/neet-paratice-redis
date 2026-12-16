@@ -34,7 +34,7 @@ export default async function ModulesPage({ params }: ModulesPageProps) {
   const modules = subjectModules[slug] ?? [];
 
   return (
-    <DashboardShell title="QBank Edition 8">
+    <DashboardShell title="QBank">
       <nav aria-label="Breadcrumb" className="text-xs">
         <ol className="flex flex-wrap items-center gap-2">
           <li>

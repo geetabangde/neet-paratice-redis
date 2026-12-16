@@ -141,6 +141,7 @@ export default function SubjectTopics({ slug }: { slug: string }) {
                       }}
                       // A locked topic leads to the plans, where the student can unlock it
                       href={module.locked ? "/dashboard/plans" : `/dashboard/${subject.slug}/topics/${topic.id}`}
+                      fullscreen={!module.locked}
                     />
                   ))}
                 </ul>

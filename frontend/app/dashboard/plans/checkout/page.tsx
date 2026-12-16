@@ -33,7 +33,7 @@ async function Checkout({ searchParams }: CheckoutPageProps) {
 
 export default function PlanCheckoutPage({ searchParams }: CheckoutPageProps) {
   return (
-    <DashboardShell title="QBank Edition 8">
+    <DashboardShell title="QBank">
       <Suspense fallback={null}>
         <Checkout searchParams={searchParams} />
       </Suspense>

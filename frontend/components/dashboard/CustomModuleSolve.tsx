@@ -79,6 +79,8 @@ export default function CustomModuleSolve({ id, mode = "regular" }: { id: string
       submit={submit}
       reveal={reveal}
       toggleBookmark={module.kind === "graded" ? undefined : toggleBookmark}
+      backHref="/dashboard/custom-module"
+      finishHref="/dashboard/custom-module"
     />
   );
 }

@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function TestSeriesPage() {
   return (
-    <DashboardShell title="QBank Edition 8">
+    <DashboardShell title="QBank">
       <TestSeriesView />
     </DashboardShell>
   );

@@ -26,7 +26,7 @@ export default async function SubjectPage({ params }: SubjectPageProps) {
   const { subject: slug } = await params;
 
   return (
-    <DashboardShell title="QBank Edition 8">
+    <DashboardShell title="QBank">
       <SubjectTopics slug={slug} />
     </DashboardShell>
   );

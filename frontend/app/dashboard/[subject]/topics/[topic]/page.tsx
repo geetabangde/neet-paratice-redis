@@ -20,7 +20,7 @@ async function Practice({ params }: TopicPageProps) {
 
 export default function TopicPage({ params }: TopicPageProps) {
   return (
-    <DashboardShell title="QBank Edition 8">
+    <DashboardShell title="QBank">
       <Suspense fallback={<p className="mt-5 rounded-xl bg-white p-6 text-sm text-slate-600">Loading...</p>}>
         <Practice params={params} />
       </Suspense>

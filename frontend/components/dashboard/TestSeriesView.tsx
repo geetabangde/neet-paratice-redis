@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { fetchSeriesTests, type SeriesTest, type TestKind } from "@/lib/studentContent";
 import { useStudentFetch } from "@/lib/useStudentFetch";
+import DesktopOnly from "./DesktopOnly";
 import { ArrowRightIcon, ChevronDownIcon, ClockIcon, DocIcon, LockIcon } from "./icons";
 
 type PatternFilter = "all" | SeriesTest["pattern"];
@@ -47,8 +48,16 @@ function toTime(value: string, iso?: string): number {
   return new Date(year, month - 1, day, hour, minute).getTime();
 }
 
-// The Test Series page: the published tests, loaded from the server
+// The Test Series page: the published tests, loaded from the server. Phones get a notice instead (tests are for a laptop or desktop).
 export default function TestSeriesView() {
+  return (
+    <DesktopOnly>
+      <TestSeriesLoader />
+    </DesktopOnly>
+  );
+}
+
+function TestSeriesLoader() {
   const { state, reload } = useStudentFetch(fetchSeriesTests);
 
   if (state.status === "loading") {

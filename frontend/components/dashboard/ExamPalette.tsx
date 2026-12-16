@@ -95,7 +95,7 @@ export default function ExamPalette({
         {LEGEND.map((status, i) => (
           <li
             key={status}
-            className={`flex items-center gap-3 border-slate-400 px-3 py-3 ${i % 2 === 0 ? "border-r" : ""} ${
+            className={`flex items-center gap-3 border-slate-400 px-3 py-3 [@media(max-height:820px)]:py-1.5 ${i % 2 === 0 ? "border-r" : ""} ${
               i < 4 ? "border-b" : "col-span-2"
             }`}
           >

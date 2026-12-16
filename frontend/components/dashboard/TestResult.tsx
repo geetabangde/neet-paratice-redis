@@ -27,6 +27,8 @@ type TestResultProps = {
   onLeaderboard?: () => void;
   // The test is not free and the student's plan has ended: there is no answer review (the page then offers the plans)
   reviewLocked?: boolean;
+  // A line under the title, for example why the test ended
+  notice?: string;
 };
 
 const RADIUS = 15;
@@ -90,6 +92,7 @@ export default function TestResult({
   finishedBy,
   onLeaderboard,
   reviewLocked = false,
+  notice,
 }: TestResultProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -149,6 +152,11 @@ export default function TestResult({
           Test Completed
         </h2>
         <p className="mt-1 text-center text-xs">Great effort, keep going!</p>
+        {notice ? (
+          <p role="status" className="mx-auto mt-3 max-w-md rounded-lg bg-amber-50 px-3 py-2 text-center text-xs font-semibold text-amber-900">
+            {notice}
+          </p>
+        ) : null}
         {marks ? (
           <p className="mt-2 text-center text-sm font-semibold">
             Marks: {marks.score} out of {marks.total}

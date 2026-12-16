@@ -1,10 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { useState } from "react";
 import type { BookmarkGroup } from "@/lib/studentContent";
 import { subjectLook } from "@/lib/subjectLook";
+import FullscreenLink from "./FullscreenLink";
 import { ArrowRightIcon, BookmarkIcon, ChevronDownIcon } from "./icons";
 
 type SortKey = "newest" | "oldest";
@@ -83,13 +83,13 @@ export default function BookmarkList({ groups }: { groups: BookmarkGroup[] }) {
                     {group.count} MCQs
                   </p>
                 </div>
-                <Link
+                <FullscreenLink
                   href={`/dashboard/bookmarks/${group.moduleId}`}
                   aria-label={`Open ${group.moduleName}`}
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-white hover:bg-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   <ArrowRightIcon className="h-4 w-4" />
-                </Link>
+                </FullscreenLink>
               </li>
             );
           })}
