@@ -61,7 +61,7 @@ const SECTIONS: PolicySection[] = [
   {
     title: "7. Contact & Governing Law",
     paragraphs: [
-      "These terms are governed by the laws of India. For questions regarding these Terms of Use, please email us at info@hn.askinnovations-dev.com.",
+      "These terms are governed by the laws of India. For questions regarding these Terms of Use, please email us at info@hinext.org.",
     ],
   },
 ];

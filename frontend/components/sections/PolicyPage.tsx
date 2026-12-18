@@ -56,8 +56,8 @@ export default function PolicyPage({ title, subtitle, updatedAt, sections }: Pol
               Refund Policy
             </Link>
           </div>
-          <a href="mailto:info@hn.askinnovations-dev.com" className="font-semibold text-accent-dark hover:underline">
-            info@hn.askinnovations-dev.com
+          <a href="mailto:info@hinext.org" className="font-semibold text-accent-dark hover:underline">
+            info@hinext.org
           </a>
         </div>
       </div>

@@ -154,7 +154,7 @@ export const faqs: FaqItem[] = [
   {
     question: "What is the refund policy?",
     answer:
-      "Refund terms are listed on our Refund Policy and Terms of Use pages. Contact info@hn.askinnovations-dev.com if you have questions before enrolling.",
+      "Refund terms are listed on our Refund Policy and Terms of Use pages. Contact info@hinext.org if you have questions before enrolling.",
   },
 ];
 

@@ -50,7 +50,7 @@ const SECTIONS: PolicySection[] = [
   {
     title: "6. Contact & Data Requests",
     paragraphs: [
-      "You can update your name and email address anytime from your Dashboard Profile. For privacy questions or account-related support, contact us at info@hn.askinnovations-dev.com.",
+      "You can update your name and email address anytime from your Dashboard Profile. For privacy questions or account-related support, contact us at info@hinext.org.",
     ],
   },
 ];

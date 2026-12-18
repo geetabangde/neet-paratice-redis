@@ -35,7 +35,7 @@ const SECTIONS: PolicySection[] = [
   {
     title: "4. How to Request a Refund",
     paragraphs: [
-      "If you experienced a duplicate debit or unactivated paid transaction, please write to info@hn.askinnovations-dev.com within 7 days of the transaction with the following details:",
+      "If you experienced a duplicate debit or unactivated paid transaction, please write to info@hinext.org within 7 days of the transaction with the following details:",
     ],
     bullets: [
       "Registered Name, Email Address, and 10-digit Mobile Number",
