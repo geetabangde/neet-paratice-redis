@@ -33,6 +33,11 @@ const ALLOWED: sanitizeHtml.IOptions = {
   exclusiveFilter: (frame) => frame.tag === "img" && !KEPT_IMAGE.test(frame.attribs.src ?? ""),
 };
 
+// A picture link written as plain text (the link copied from the Image gallery, like https://api.example.com/api/images/<token>) becomes a
+// picture. A link that is already the address of an <img> or an <a> (right after src=" or href=") is left alone.
+const BARE_IMAGE_LINK = /(?<![=\w"'/])(?:https?:\/\/[^\s"'<>]+?)?\/api\/images\/([0-9a-f]{32})(?![0-9a-f])/gi;
+export const linkPictures = (value: string): string => value.replace(BARE_IMAGE_LINK, (_match, token: string) => `<img src="/api/images/${token.toLowerCase()}">`);
+
 // The tokens of the pictures that sit inside a piece of HTML
 export function imageTokensIn(value: string): string[] {
   return [...value.matchAll(/\/api\/images\/([0-9a-f]{32})/g)].map((match) => match[1]);

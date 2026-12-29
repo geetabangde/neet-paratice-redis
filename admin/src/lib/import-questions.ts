@@ -18,6 +18,7 @@ export const IMPORT_COLUMNS = [
   "difficulty",
   "reference",
   "status",
+  "image",
 ] as const;
 export type ImportColumn = (typeof IMPORT_COLUMNS)[number];
 
@@ -52,6 +53,12 @@ const ALIASES: Record<string, ImportColumn> = {
   reference: "reference",
   source: "reference",
   status: "status",
+  image: "image",
+  questionimage: "image",
+  imagelink: "image",
+  imageurl: "image",
+  picture: "image",
+  picturelink: "image",
 };
 
 export const simplify = (header: string) => header.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -173,8 +180,8 @@ export function questionTemplateCsv(example: { subject: string; module: string; 
   const where = [example.subject, example.module, example.topic];
   const lines = [
     [...IMPORT_COLUMNS],
-    [...where, "Which nerve supplies the deltoid muscle?", "Axillary nerve", "Radial nerve", "Ulnar nerve", "Median nerve", "A", "The deltoid is supplied by the axillary nerve.", "easy", "Textbook, chapter 3", "published"],
-    [...where, "Which of these are branches of the brachial plexus? (two are correct)", "Musculocutaneous nerve", "Femoral nerve", "Radial nerve", "Sciatic nerve", "A,C", "The musculocutaneous and radial nerves arise from the brachial plexus.", "medium", "", "published"],
+    [...where, "Which nerve supplies the deltoid muscle?", "Axillary nerve", "Radial nerve", "Ulnar nerve", "Median nerve", "A", "The deltoid is supplied by the axillary nerve.", "easy", "Textbook, chapter 3", "published", ""],
+    [...where, "Which of these are branches of the brachial plexus? (two are correct)", "Musculocutaneous nerve", "Femoral nerve", "Radial nerve", "Sciatic nerve", "A,C", "The musculocutaneous and radial nerves arise from the brachial plexus.", "medium", "", "published", ""],
   ];
   return `﻿${lines.map((line) => line.map(quote).join(",")).join("\r\n")}\r\n`;
 }

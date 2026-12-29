@@ -10,6 +10,7 @@ import { RowActions } from "@/components/common/row-actions";
 import { DifficultyBadge, QuestionStatusBadge } from "@/components/common/status-badges";
 import { useAdminStore } from "@/components/providers/admin-store-provider";
 import { useToast } from "@/components/providers/toast-provider";
+import { GalleryButton } from "@/components/gallery/image-gallery";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonStyles } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -168,6 +169,7 @@ export function QuestionsView({
         description="Every MCQ students can practise. Filter by subject, topic, difficulty or type."
         actions={
           <>
+            <GalleryButton />
             <Link href="/questions/import" className={buttonStyles({ variant: "outline" })}>
               <Upload className="h-4 w-4" aria-hidden="true" />
               Import from file

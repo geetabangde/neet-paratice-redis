@@ -16,6 +16,7 @@ export const CREATE_IMAGE_TABLES = [
     mime       VARCHAR(30) NOT NULL,
     file_name  VARCHAR(255) NOT NULL DEFAULT '',
     size       INT UNSIGNED NOT NULL,
+    in_gallery TINYINT(1) NOT NULL DEFAULT 0,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     UNIQUE KEY uq_question_images_token (token)
@@ -49,38 +50,50 @@ export function detectImageType(bytes: Buffer): "image/png" | "image/jpeg" | "im
 // uploads do not pile up. A week, not a day, so an admin who uploads a picture and finishes the question much later does not lose it.
 // A picture is in use when a question or a test question names it (image_token), when a module or a topic uses it, or when its address
 // is inside the HTML of a question text, an option or an explanation (a picture put in with the editor).
+// The pictures of the Image gallery (in_gallery) are never removed here: they stay until an admin deletes them from the gallery.
 // It looks at most once an hour: the check inside the texts reads them, and it is not needed on every upload.
 let lastCleanup = 0;
 const CLEANUP_EVERY_MS = 60 * 60 * 1000;
+
+// True when the address of the picture is inside the text of a question, an option or an explanation
+async function usedInTexts(token: string): Promise<boolean> {
+  const like = `%/api/images/${token}%`;
+  for (const table of ["questions", "test_series_questions"]) {
+    const [rows] = await pool.query<RowDataPacket[]>(
+      `SELECT 1 FROM ${table} WHERE question_text LIKE ? OR option_a LIKE ? OR option_b LIKE ? OR option_c LIKE ? OR option_d LIKE ? OR explanation LIKE ? LIMIT 1`,
+      [like, like, like, like, like, like],
+    );
+    if (rows.length > 0) return true;
+  }
+  return false;
+}
+
+// True when anything uses the picture: a question, a test question, a module or a topic names it, or a text holds its address
+async function imageInUse(token: string): Promise<boolean> {
+  for (const [table, column] of [["questions", "image_token"], ["test_series_questions", "image_token"], ["modules", "image_token"], ["topics", "image_token"]]) {
+    const [rows] = await pool.query<RowDataPacket[]>(`SELECT 1 FROM ${table} WHERE ${column} = ? LIMIT 1`, [token]);
+    if (rows.length > 0) return true;
+  }
+  return usedInTexts(token);
+}
 
 async function removeUnusedImages(): Promise<void> {
   if (Date.now() - lastCleanup < CLEANUP_EVERY_MS) return;
   lastCleanup = Date.now();
   const [candidates] = await pool.query<(RowDataPacket & { token: string })[]>(
-    "SELECT token FROM question_images WHERE created_at < (NOW() - INTERVAL 7 DAY) AND token NOT IN (SELECT image_token FROM questions WHERE image_token IS NOT NULL)" +
+    "SELECT token FROM question_images WHERE in_gallery = 0 AND created_at < (NOW() - INTERVAL 7 DAY) AND token NOT IN (SELECT image_token FROM questions WHERE image_token IS NOT NULL)" +
       " AND token NOT IN (SELECT image_token FROM test_series_questions WHERE image_token IS NOT NULL)" +
       " AND token NOT IN (SELECT image_token FROM modules WHERE image_token IS NOT NULL)" +
       " AND token NOT IN (SELECT image_token FROM topics WHERE image_token IS NOT NULL) LIMIT 500",
   );
   for (const { token } of candidates) {
-    const like = `%/api/images/${token}%`;
-    let used = false;
-    for (const table of ["questions", "test_series_questions"]) {
-      const [rows] = await pool.query<RowDataPacket[]>(
-        `SELECT 1 FROM ${table} WHERE question_text LIKE ? OR option_a LIKE ? OR option_b LIKE ? OR option_c LIKE ? OR option_d LIKE ? OR explanation LIKE ? LIMIT 1`,
-        [like, like, like, like, like, like],
-      );
-      if (rows.length > 0) {
-        used = true;
-        break;
-      }
-    }
-    if (!used) await pool.query("DELETE FROM question_images WHERE token = ?", [token]);
+    if (!(await usedInTexts(token))) await pool.query("DELETE FROM question_images WHERE token = ?", [token]);
   }
 }
 
 // Saves a picture and gives back its token (and removes the pictures nobody uses, see above).
-export async function saveImage(fileName: string, mime: string, bytes: Buffer): Promise<string> {
+// gallery: the picture goes into the Image gallery, where an admin keeps pictures to copy their links from; it is never removed by itself.
+export async function saveImage(fileName: string, mime: string, bytes: Buffer, options: { gallery?: boolean } = {}): Promise<string> {
   try {
     await removeUnusedImages();
   } catch (error) {
@@ -91,7 +104,7 @@ export async function saveImage(fileName: string, mime: string, bytes: Buffer): 
   const connection: PoolConnection = await pool.getConnection();
   try {
     await connection.beginTransaction();
-    const [result] = await connection.query<ResultSetHeader>("INSERT INTO question_images (token, mime, file_name, size) VALUES (?, ?, ?, ?)", [token, mime, fileName.slice(0, 255), bytes.length]);
+    const [result] = await connection.query<ResultSetHeader>("INSERT INTO question_images (token, mime, file_name, size, in_gallery) VALUES (?, ?, ?, ?, ?)", [token, mime, fileName.slice(0, 255), bytes.length, options.gallery ? 1 : 0]);
     const imageId = result.insertId;
     for (let start = 0, position = 0; start < bytes.length; start += CHUNK_BYTES, position += 1) {
       await connection.query("INSERT INTO question_image_chunks (image_id, position, data) VALUES (?, ?, ?)", [imageId, position, bytes.subarray(start, start + CHUNK_BYTES)]);
@@ -147,6 +160,42 @@ async function loadImage(token: string): Promise<{ mime: string; data: Buffer } 
   return { mime: images[0].mime, data: Buffer.concat(chunks.map((chunk) => chunk.data)) };
 }
 
+export interface GalleryImage {
+  token: string;
+  fileName: string;
+  mime: string;
+  size: number;
+  createdAt: string;
+}
+
+// The pictures in the Image gallery, newest first. query: a part of the file name. Pages of pageSize.
+export async function listGalleryImages(query: string, page: number, pageSize: number): Promise<{ items: GalleryImage[]; total: number }> {
+  const like = `%${query.replace(/[\\%_]/g, "\\$&")}%`;
+  const [counted] = await pool.query<(RowDataPacket & { total: number })[]>("SELECT COUNT(*) AS total FROM question_images WHERE in_gallery = 1 AND file_name LIKE ?", [like]);
+  const [rows] = await pool.query<(RowDataPacket & { token: string; fileName: string; mime: string; size: number; createdAt: Date })[]>(
+    "SELECT token, file_name AS fileName, mime, size, created_at AS createdAt FROM question_images WHERE in_gallery = 1 AND file_name LIKE ? ORDER BY id DESC LIMIT ? OFFSET ?",
+    [like, pageSize, (page - 1) * pageSize],
+  );
+  return { items: rows.map((row) => ({ token: row.token, fileName: row.fileName, mime: row.mime, size: row.size, createdAt: new Date(row.createdAt).toISOString() })), total: Number(counted[0]?.total ?? 0) };
+}
+
+// Deletes a picture of the gallery. A picture that a question (or a module, topic, test question) still uses is not deleted:
+// it would leave a broken picture in the question.
+export async function deleteGalleryImage(token: string): Promise<"deleted" | "notFound" | "inUse"> {
+  const [rows] = await pool.query<RowDataPacket[]>("SELECT 1 FROM question_images WHERE token = ? AND in_gallery = 1 LIMIT 1", [token]);
+  if (rows.length === 0) return "notFound";
+  if (await imageInUse(token)) return "inUse";
+  await pool.query("DELETE FROM question_images WHERE token = ? AND in_gallery = 1", [token]);
+  return "deleted";
+}
+
+// Of these tokens, the ones that exist, with the file name each picture was uploaded with (the import checks its picture links with it)
+export async function existingImages(tokens: string[]): Promise<Map<string, string>> {
+  if (tokens.length === 0) return new Map();
+  const [rows] = await pool.query<(RowDataPacket & { token: string; fileName: string })[]>("SELECT token, file_name AS fileName FROM question_images WHERE token IN (?)", [tokens]);
+  return new Map(rows.map((row) => [row.token, row.fileName]));
+}
+
 export async function imageExists(token: string): Promise<boolean> {
   const [rows] = await pool.query<RowDataPacket[]>("SELECT 1 FROM question_images WHERE token = ? LIMIT 1", [token]);
   return rows.length > 0;
@@ -159,6 +208,16 @@ export async function migrateImageToken(): Promise<boolean> {
   );
   if (rows.length > 0) return false;
   await pool.query("ALTER TABLE questions ADD COLUMN image_token CHAR(32) NULL AFTER image_name");
+  return true;
+}
+
+// An older database has no in_gallery column on its pictures: this adds it. Safe to run again.
+export async function migrateGalleryFlag(): Promise<boolean> {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'question_images' AND COLUMN_NAME = 'in_gallery'",
+  );
+  if (rows.length > 0) return false;
+  await pool.query("ALTER TABLE question_images ADD COLUMN in_gallery TINYINT(1) NOT NULL DEFAULT 0 AFTER size");
   return true;
 }
 

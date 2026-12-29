@@ -1,6 +1,7 @@
 import type { PoolConnection, ResultSetHeader, RowDataPacket } from "mysql2/promise";
 import { pool } from "../config/db";
-import { cleanRich, plainLength } from "./rich-text.service";
+import { existingImages } from "./image.service";
+import { cleanRich, imageTokensIn, linkPictures, plainLength } from "./rich-text.service";
 import {
   findQuestionProblem,
   questionValues,
@@ -102,6 +103,16 @@ export async function importQuestions(rows: RawRow[], options: { createMissing: 
   const moduleId = new Map(modules.map((m) => [`${m.subject_id}|${lower(m.name)}`, m.id]));
   const topicId = new Map(topics.map((t) => [`${t.module_id}|${lower(t.name)}`, t.id]));
 
+  // ---- The pictures the file points at (links copied from the Image gallery): which of them exist
+  const pictureCells = ["question", "option_a", "option_b", "option_c", "option_d", "explanation", "image"];
+  const wanted = new Set<string>();
+  for (const row of rows) {
+    for (const key of pictureCells) for (const token of cell(row, key).matchAll(/\/api\/images\/([0-9a-f]{32})/gi)) wanted.add(token[1].toLowerCase());
+    const bare = cell(row, "image");
+    if (/^[0-9a-f]{32}$/i.test(bare)) wanted.add(bare.toLowerCase());
+  }
+  const pictures = await existingImages([...wanted]);
+
   const plannedModules = new Map<Ref, PlannedModule>();
   const plannedTopics = new Map<Ref, PlannedTopic>();
   const problems: ImportProblem[] = [];
@@ -114,7 +125,8 @@ export async function importQuestions(rows: RawRow[], options: { createMissing: 
       problems.push({ row: rowNumber, message });
     };
 
-    const text = cleanRich(cell(row, "question"));
+    // A picture link written as plain text in a cell becomes a picture (see linkPictures)
+    const text = cleanRich(linkPictures(cell(row, "question")));
     if (text === "") return fail("The question text is empty.");
     if (plainLength(text) > 1000) return fail("The question text is longer than 1000 characters.");
 
@@ -156,7 +168,12 @@ export async function importQuestions(rows: RawRow[], options: { createMissing: 
     if (status !== "published" && status !== "draft") return fail(`Status "${cell(row, "status")}" must be published or draft.`);
 
     // Options and explanation are shown as HTML when they contain tags, so they are cleaned here exactly like in the question form
-    const optionTexts = { A: cleanRich(cell(row, "option_a")), B: cleanRich(cell(row, "option_b")), C: cleanRich(cell(row, "option_c")), D: cleanRich(cell(row, "option_d")) };
+    const optionTexts = {
+      A: cleanRich(linkPictures(cell(row, "option_a"))),
+      B: cleanRich(linkPictures(cell(row, "option_b"))),
+      C: cleanRich(linkPictures(cell(row, "option_c"))),
+      D: cleanRich(linkPictures(cell(row, "option_d"))),
+    };
     for (const key of ["A", "B", "C", "D"] as const) {
       if (optionTexts[key].length > 500) return fail(`Option ${key} is longer than 500 characters.`);
     }
@@ -164,10 +181,26 @@ export async function importQuestions(rows: RawRow[], options: { createMissing: 
     const correct = parseCorrect(cell(row, "correct"));
     if (correct === null) return fail(`Correct answer "${cell(row, "correct")}" must be letters A to D, like A or A,C.`);
 
-    const explanation = cleanRich(cell(row, "explanation"));
+    const explanation = cleanRich(linkPictures(cell(row, "explanation")));
     if (explanation.length > 5000) return fail("The explanation is longer than 5000 characters.");
     const reference = cell(row, "reference");
     if (reference.length > 255) return fail("The reference is longer than 255 characters.");
+
+    // Every picture in the texts must be one that is in the Image gallery (a deleted one, or a link with a typo, is a problem)
+    const textsWithPictures: [string, string][] = [["question", text], ["Option A", optionTexts.A], ["Option B", optionTexts.B], ["Option C", optionTexts.C], ["Option D", optionTexts.D], ["explanation", explanation]];
+    for (const [where, value] of textsWithPictures) {
+      if (imageTokensIn(value).some((token) => !pictures.has(token))) return fail(`A picture link in the ${where} is not in the Image gallery. It may have been deleted or the link may be wrong: upload the picture again and copy its link.`);
+    }
+
+    // The "image" column: the picture of the question, a link copied from the Image gallery
+    const imageCell = cell(row, "image");
+    let imageToken: string | null = null;
+    if (imageCell !== "") {
+      const found = /\/api\/images\/([0-9a-f]{32})/i.exec(imageCell)?.[1] ?? (/^[0-9a-f]{32}$/i.test(imageCell) ? imageCell : null);
+      if (found === null) return fail('The "image" column must be a picture link copied from the Image gallery.');
+      imageToken = found.toLowerCase();
+      if (!pictures.has(imageToken)) return fail("The picture in the image column is not in the Image gallery. It may have been deleted: upload it again and copy the new link.");
+    }
 
     // topicId 0 stands in until the topic has its real id; the rules only ask that a topic is there
     const input: QuestionInput = {
@@ -180,8 +213,8 @@ export async function importQuestions(rows: RawRow[], options: { createMissing: 
       correct,
       explanation,
       reference,
-      imageName: "",
-      imageToken: null,
+      imageName: imageToken ? (pictures.get(imageToken) ?? "") : "",
+      imageToken,
       status: status as QuestionStatus,
     };
     const problem = findQuestionProblem(input);

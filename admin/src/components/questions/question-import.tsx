@@ -9,6 +9,7 @@ import { useToast } from "@/components/providers/toast-provider";
 import { Button, buttonStyles } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/form-controls";
+import { GalleryButton } from "@/components/gallery/image-gallery";
 import {
   downloadTextFile,
   importQuestionRows,
@@ -31,6 +32,7 @@ const COLUMN_HELP: { name: string; meaning: string; needed: string }[] = [
   { name: "difficulty", meaning: "easy, medium or hard. Empty means medium.", needed: "Optional" },
   { name: "reference", meaning: "Book or source.", needed: "Optional" },
   { name: "status", meaning: "published or draft. Empty means published. A draft needs only the question text.", needed: "Optional" },
+  { name: "image", meaning: "The picture shown under the question: the link copied from the Image gallery.", needed: "Optional" },
 ];
 
 // Bulk import: choose a CSV or Excel file, check it, then import the good rows
@@ -118,6 +120,7 @@ export function QuestionImport() {
       <PageHeader
         title="Import questions"
         description="Add many questions at once from a CSV or Excel file. Check the file first: nothing is saved until you press Import."
+        actions={<GalleryButton />}
       />
 
       <div className="max-w-4xl space-y-6">
@@ -149,6 +152,11 @@ export function QuestionImport() {
               </table>
             </div>
             <p className="text-xs text-slate-500">An Excel file (.xlsx) works too: use the same column names in its first sheet. Up to 2000 questions and 5 MB per file.</p>
+            <p className="rounded-lg bg-indigo-50 px-4 py-3 text-sm text-indigo-900">
+              <strong className="font-semibold">Pictures:</strong> open the <strong className="font-semibold">Image gallery</strong> (top right), upload your pictures and press{" "}
+              <strong className="font-semibold">Copy link</strong>. Paste the link into the <em>question</em>, an <em>option</em> or the <em>explanation</em> cell and it becomes a picture there
+              (you can write text before or after it), or paste it into the <em>image</em> column for the picture under the question.
+            </p>
           </CardContent>
         </Card>
 

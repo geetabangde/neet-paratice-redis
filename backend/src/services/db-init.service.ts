@@ -6,7 +6,7 @@ import { CREATE_ADMINS_TABLE, CREATE_ADMIN_RESET_TABLE, migrateAdminPasswordChan
 import { CREATE_SUBJECTS_TABLE } from "./subject.service";
 import { CREATE_BOOKMARKS_TABLE } from "./bookmark.service";
 import { CREATE_CUSTOM_MODULE_TABLES, migrateCustomModuleKind } from "./custom-module.service";
-import { CREATE_IMAGE_TABLES, migrateImageChunks, migrateImageToken } from "./image.service";
+import { CREATE_IMAGE_TABLES, migrateGalleryFlag, migrateImageChunks, migrateImageToken } from "./image.service";
 import { CREATE_MODULES_TABLE, migrateModuleFree, migrateModuleImage, migrateTopicsToModules } from "./module.service";
 import { CREATE_PLAN_TABLES, migratePlanKind } from "./plan.service";
 import { CREATE_QUESTIONS_TABLE } from "./question.service";
@@ -71,6 +71,7 @@ export async function ensureDbReady(): Promise<DbReadyReport> {
   // Pictures of questions (an older database has no image_token column, or keeps a picture in one piece)
   await migrateImageToken();
   await migrateImageChunks();
+  await migrateGalleryFlag();
   await migrateModuleImage();
   await migrateModuleFree();
   await migrateCustomModuleKind();

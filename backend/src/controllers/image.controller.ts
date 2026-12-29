@@ -1,10 +1,11 @@
 import type { Request, Response } from "express";
-import { MAX_IMAGE_BYTES, detectImageType, getImage, isImageToken, saveImage } from "../services/image.service";
+import { MAX_IMAGE_BYTES, deleteGalleryImage, detectImageType, getImage, isImageToken, listGalleryImages, saveImage } from "../services/image.service";
 
-// POST /api/admin/images   body: { "fileName": "heart.png", "data": "<the file as base64>" }
+// POST /api/admin/images   body: { "fileName": "heart.png", "data": "<the file as base64>", "gallery": true }
 // Saves a question image and gives back its token. The question then keeps the token (imageToken).
+// gallery: true puts the picture in the Image gallery (it is kept until it is deleted there, and listed by GET /api/admin/images).
 export async function uploadImageHandler(req: Request, res: Response): Promise<void> {
-  const body = (typeof req.body === "object" && req.body !== null ? req.body : {}) as { fileName?: unknown; data?: unknown };
+  const body = (typeof req.body === "object" && req.body !== null ? req.body : {}) as { fileName?: unknown; data?: unknown; gallery?: unknown };
   if (typeof body.data !== "string" || body.data === "") {
     res.status(400).json({ success: false, message: "Send the image file." });
     return;
@@ -25,9 +26,47 @@ export async function uploadImageHandler(req: Request, res: Response): Promise<v
   }
   try {
     const fileName = typeof body.fileName === "string" ? body.fileName.trim() : "";
-    res.status(201).json({ success: true, message: "Image saved", data: { token: await saveImage(fileName, mime, bytes) } });
+    res.status(201).json({ success: true, message: "Image saved", data: { token: await saveImage(fileName, mime, bytes, { gallery: body.gallery === true }) } });
   } catch (error) {
     console.error("Save image failed:", error);
+    res.status(500).json({ success: false, message: "Something went wrong" });
+  }
+}
+
+export const GALLERY_PAGE_SIZE = 40;
+
+// GET /api/admin/images?q=heart&page=1
+// The pictures of the Image gallery, newest first. q is a part of the file name.
+export async function listGalleryHandler(req: Request, res: Response): Promise<void> {
+  const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
+  const page = Math.max(1, Number.parseInt(typeof req.query.page === "string" ? req.query.page : "1", 10) || 1);
+  try {
+    const { items, total } = await listGalleryImages(q, page, GALLERY_PAGE_SIZE);
+    res.json({ success: true, message: "Images", data: { images: items, total, page, pageSize: GALLERY_PAGE_SIZE } });
+  } catch (error) {
+    console.error("List gallery failed:", error);
+    res.status(500).json({ success: false, message: "Something went wrong" });
+  }
+}
+
+// DELETE /api/admin/images/:token
+export async function deleteGalleryImageHandler(req: Request, res: Response): Promise<void> {
+  const token = req.params.token;
+  if (!isImageToken(token)) {
+    res.status(404).json({ success: false, message: "Image not found" });
+    return;
+  }
+  try {
+    const outcome = await deleteGalleryImage(token);
+    if (outcome === "notFound") {
+      res.status(404).json({ success: false, message: "Image not found" });
+    } else if (outcome === "inUse") {
+      res.status(409).json({ success: false, message: "This image is used in a question, so it cannot be deleted. Remove it from the question first." });
+    } else {
+      res.json({ success: true, message: "Image deleted", data: null });
+    }
+  } catch (error) {
+    console.error("Delete gallery image failed:", error);
     res.status(500).json({ success: false, message: "Something went wrong" });
   }
 }

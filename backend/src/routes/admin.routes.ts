@@ -2,7 +2,7 @@ import { Router } from "express";
 import { adminLogoutAll, changePasswordHandler, createAdminHandler, getAdminProfile, listAdminsHandler, updateAdminProfileHandler } from "../controllers/auth.controller";
 import { listActivityHandler } from "../controllers/activity.controller";
 import { getAnalyticsHandler, getDashboardHandler } from "../controllers/analytics.controller";
-import { uploadImageHandler } from "../controllers/image.controller";
+import { deleteGalleryImageHandler, listGalleryHandler, uploadImageHandler } from "../controllers/image.controller";
 import { listPaymentsHandler } from "../controllers/payment-admin.controller";
 import { listResultsHandler } from "../controllers/result.controller";
 import { moduleRouter } from "./module.routes";
@@ -43,6 +43,9 @@ adminRouter.use("/students", studentAdminRouter);
 adminRouter.get("/results", listResultsHandler);
 adminRouter.get("/payments", listPaymentsHandler);
 adminRouter.post("/images", uploadImageHandler);
+// The Image gallery: the pictures an admin uploaded to copy their links from
+adminRouter.get("/images", listGalleryHandler);
+adminRouter.delete("/images/:token", deleteGalleryImageHandler);
 adminRouter.get("/analytics", getAnalyticsHandler);
 adminRouter.get("/dashboard", getDashboardHandler);
 // The activity log: what the admins changed, newest first

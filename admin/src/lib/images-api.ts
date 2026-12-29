@@ -28,12 +28,46 @@ function readAsBase64(file: File): Promise<string> {
 }
 
 // Saves the picture on the server and gives back its token. The question keeps the token (imageToken).
-export async function uploadQuestionImage(file: File): Promise<ApiResult<{ token: string }>> {
+export function uploadQuestionImage(file: File): Promise<ApiResult<{ token: string }>> {
+  return uploadImage(file, false);
+}
+
+// Saves the picture in the Image gallery: it stays there until it is deleted, and its link can be copied
+export function uploadGalleryImage(file: File): Promise<ApiResult<{ token: string }>> {
+  return uploadImage(file, true);
+}
+
+async function uploadImage(file: File, gallery: boolean): Promise<ApiResult<{ token: string }>> {
   let data: string;
   try {
     data = await readAsBase64(file);
   } catch {
     return { ok: false, status: 0, message: "The image could not be read. Choose it again." };
   }
-  return apiRequest<{ token: string }>("/api/admin/images", { method: "POST", body: { fileName: file.name, data } });
+  return apiRequest<{ token: string }>("/api/admin/images", { method: "POST", body: { fileName: file.name, data, ...(gallery ? { gallery: true } : {}) } });
+}
+
+export interface GalleryImage {
+  token: string;
+  fileName: string;
+  mime: string;
+  size: number;
+  createdAt: string;
+}
+
+export interface GalleryPage {
+  images: GalleryImage[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+// The pictures in the Image gallery, newest first. query: a part of the file name.
+export function fetchGalleryImages(query: string, page: number): Promise<ApiResult<GalleryPage>> {
+  return apiRequest<GalleryPage>(`/api/admin/images?q=${encodeURIComponent(query)}&page=${page}`);
+}
+
+// A picture that a question still uses is refused by the server (409)
+export function deleteGalleryImage(token: string): Promise<ApiResult<null>> {
+  return apiRequest<null>(`/api/admin/images/${token}`, { method: "DELETE" });
 }
