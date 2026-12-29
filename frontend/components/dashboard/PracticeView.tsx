@@ -85,8 +85,19 @@ export default function PracticeView({ title, questions, durationMinutes, durati
   const [attemptKey, setAttemptKey] = useState(0);
   const totalSeconds = durationSeconds ?? (durationMinutes ? durationMinutes * 60 : undefined);
   const [countdownSeconds, setCountdownSeconds] = useState(() => secondsLeftAtOpen(totalSeconds, clockKey));
+  // Options picked but not sent yet (multiple-answer questions), by question id
+  const [draft, setDraft] = useState<Record<number, Letter[]>>({});
+  const [answered, setAnswered] = useState<Record<number, Answered>>(() => previousAnswers ?? {});
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [resultOpen, setResultOpen] = useState(false);
+  // The review: after "Review answer" every question is shown again with the right answer, the answer the student gave and the explanation.
+  // A topic that was finished on an earlier visit (every question has an earlier answer) opens straight in the review, with Retake
+  // where the clock would be: it is not a new attempt.
+  const [reviewing, setReviewing] = useState(() => mode !== "exam" && previousAnswers !== undefined && questions.length > 0 && questions.every((q) => previousAnswers[q.id] !== undefined));
   useEffect(() => {
-    if (!clockKey || countdownSeconds === undefined) return;
+    // No clock runs in the review
+    if (!clockKey || countdownSeconds === undefined || reviewing) return;
     const key = CLOCK_PREFIX + clockKey;
     try {
       sessionStorage.setItem(key, String(Date.now() + countdownSeconds * 1000));
@@ -101,15 +112,7 @@ export default function PracticeView({ title, questions, durationMinutes, durati
         // nothing to remove
       }
     };
-  }, [clockKey, countdownSeconds, attemptKey]);
-  // Options picked but not sent yet (multiple-answer questions), by question id
-  const [draft, setDraft] = useState<Record<number, Letter[]>>({});
-  const [answered, setAnswered] = useState<Record<number, Answered>>(() => previousAnswers ?? {});
-  const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [resultOpen, setResultOpen] = useState(false);
-  // The review: after "Review answer" every question is shown again with the right answer, the answer the student gave and the explanation
-  const [reviewing, setReviewing] = useState(false);
+  }, [clockKey, countdownSeconds, attemptKey, reviewing]);
   const [reviewFilter, setReviewFilter] = useState<ReviewFilter>("all");
   const [revealed, setRevealed] = useState<Record<number, RevealedAnswer>>({});
   const [revealing, setRevealing] = useState(false);
