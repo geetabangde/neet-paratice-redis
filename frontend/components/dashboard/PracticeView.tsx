@@ -346,7 +346,18 @@ export default function PracticeView({ title, questions, durationMinutes, durati
             </InHeader>
           ) : null}
           {reviewing ? (
-            <div className="rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold">Review</div>
+            <>
+              {/* In the review the Retake button sits where the Time Left clock was */}
+              <button
+                suppressHydrationWarning
+                type="button"
+                onClick={retake}
+                className="rounded-full border border-accent bg-white px-5 py-2 text-xs font-semibold text-accent-dark hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                Retake
+              </button>
+              <div className="rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold">Review</div>
+            </>
           ) : countdownSeconds ? (
             <div className="flex items-center gap-2 rounded-full border border-accent/40 bg-accent/5 px-4 py-2 text-xs font-semibold text-accent-dark" title="Time remaining for this topic">
               <ClockIcon className="h-4 w-4" />
@@ -580,6 +591,8 @@ export default function PracticeView({ title, questions, durationMinutes, durati
         onClose={() => setResultOpen(false)}
         onReview={() => void startReview()}
         onRetake={retake}
+        backHref={backHref}
+        onBack={() => void leaveFullscreen()}
         canGrade
         correct={correctCount}
         incorrect={incorrectCount}
@@ -596,17 +609,6 @@ export default function PracticeView({ title, questions, durationMinutes, durati
         >
           Previous
         </button>
-        {/* The review has its own Retake: the student does not have to go back to the result box for it */}
-        {reviewing ? (
-          <button
-            suppressHydrationWarning
-            type="button"
-            onClick={retake}
-            className={`${roundButtonClass} border border-[#5ec6e0] bg-white text-[#2a9db8] hover:bg-slate-50`}
-          >
-            Retake
-          </button>
-        ) : null}
         {/* Exam mode: the module can be submitted from any question, not only the last one */}
         {examRunning && !isLast ? (
           <button

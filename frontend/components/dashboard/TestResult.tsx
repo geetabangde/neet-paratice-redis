@@ -10,6 +10,10 @@ type TestResultProps = {
   onReview: () => void;
   // Leave it out when the test cannot be taken again (then finishHref is used)
   onRetake?: () => void;
+  // A Back button that leaves the result for this page (the QBank practice: back to the subject). Leave it out for no Back button.
+  backHref?: string;
+  // Called when Back is pressed (the QBank leaves full screen)
+  onBack?: () => void;
   // Where the last button goes instead of "Retake Test"
   finishHref?: string;
   finishLabel?: string;
@@ -30,6 +34,9 @@ type TestResultProps = {
   // A line under the title, for example why the test ended
   notice?: string;
 };
+
+// The buttons at the bottom share the width: one column for each button (written out so Tailwind finds the class names)
+const GRID_COLUMNS: Record<number, string> = { 1: "sm:grid-cols-1", 2: "sm:grid-cols-2", 3: "sm:grid-cols-3", 4: "sm:grid-cols-4" };
 
 const RADIUS = 15;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
@@ -81,6 +88,8 @@ export default function TestResult({
   onClose,
   onReview,
   onRetake,
+  backHref,
+  onBack,
   finishHref,
   finishLabel = "Back to Test Series",
   marks,
@@ -225,7 +234,16 @@ export default function TestResult({
           </p>
         ) : null}
 
-        <div className={`mt-8 grid gap-3 ${reviewLocked ? "sm:grid-cols-1" : onLeaderboard ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+        <div className={`mt-8 grid gap-3 ${GRID_COLUMNS[(reviewLocked ? 0 : 1) + (onLeaderboard && !reviewLocked ? 1 : 0) + (backHref ? 1 : 0) + 1]}`}>
+          {backHref ? (
+            <Link
+              href={backHref}
+              onClick={onBack}
+              className="rounded-lg border border-accent bg-white px-4 py-2.5 text-center text-xs font-semibold hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              Back
+            </Link>
+          ) : null}
           {reviewLocked ? null : (
             <button
               suppressHydrationWarning
