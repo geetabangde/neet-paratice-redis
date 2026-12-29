@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback } from "react";
 import { fetchTopicPractice } from "@/lib/studentContent";
 import { useStudentFetch } from "@/lib/useStudentFetch";
+import HeaderCrumbs from "./HeaderCrumbs";
 import PracticeView from "./PracticeView";
 import { useRevealAnswers } from "./useRevealAnswers";
 import { useSubmitAnswer } from "./useSubmitAnswer";
@@ -11,26 +12,9 @@ import { useToggleBookmark } from "./useToggleBookmark";
 
 const messageClass = "mt-5 rounded-xl bg-white p-6 text-sm text-slate-600";
 
+// The path of the page is written in the header bar: "QBank > Anatomy > Upper Limb"
 function Breadcrumb({ slug, subjectName, topicName }: { slug: string; subjectName?: string; topicName: string }) {
-  return (
-    <nav aria-label="Breadcrumb" className="text-xs">
-      <ol className="flex flex-wrap items-center gap-2">
-        <li>
-          <Link href="/dashboard" className="text-accent-dark hover:underline">
-            QBank
-          </Link>
-        </li>
-        <li aria-hidden="true">&gt;</li>
-        <li>
-          <Link href={`/dashboard/${slug}`} className="text-accent-dark hover:underline">
-            {subjectName ?? "Subject"}
-          </Link>
-        </li>
-        <li aria-hidden="true">&gt;</li>
-        <li aria-current="page">{topicName}</li>
-      </ol>
-    </nav>
-  );
+  return <HeaderCrumbs trail={[{ label: subjectName ?? "Subject", href: `/dashboard/${slug}` }, { label: topicName }]} />;
 }
 
 // The practice page of one topic: loads its published questions from the server and lets the student answer them

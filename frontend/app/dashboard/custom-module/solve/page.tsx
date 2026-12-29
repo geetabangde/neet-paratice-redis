@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import CustomModuleSolve from "@/components/dashboard/CustomModuleSolve";
 import DashboardShell from "@/components/dashboard/DashboardShell";
+import HeaderCrumbs from "@/components/dashboard/HeaderCrumbs";
 
 export const metadata: Metadata = {
   title: "Custom Module | HN QBank",
@@ -35,17 +36,7 @@ async function Solve({ searchParams }: SolvePageProps) {
 export default function CustomModuleSolvePage({ searchParams }: SolvePageProps) {
   return (
     <DashboardShell title="QBank">
-      <nav aria-label="Breadcrumb" className="text-xs">
-        <ol className="flex items-center gap-2">
-          <li>
-            <Link href="/dashboard/custom-module" className="text-accent-dark hover:underline">
-              Create Module
-            </Link>
-          </li>
-          <li aria-hidden="true">&gt;</li>
-          <li aria-current="page">Solve</li>
-        </ol>
-      </nav>
+      <HeaderCrumbs trail={[{ label: "Create Module", href: "/dashboard/custom-module" }, { label: "Solve" }]} />
 
       <div className="mt-4 flex flex-1 flex-col">
         <Suspense fallback={null}>

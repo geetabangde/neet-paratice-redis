@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import DashboardShell from "@/components/dashboard/DashboardShell";
+import HeaderCrumbs from "@/components/dashboard/HeaderCrumbs";
 import QuestionView from "@/components/dashboard/QuestionView";
 import { dashboardSubjects, moduleQuestions, subjectModules } from "@/data/dashboard";
 
@@ -41,29 +41,13 @@ export default async function ModulePage({ params }: ModulePageProps) {
 
   return (
     <DashboardShell title="QBank">
-      <nav aria-label="Breadcrumb" className="text-xs">
-        <ol className="flex flex-wrap items-center gap-2">
-          <li>
-            <Link href="/dashboard" className="text-accent-dark hover:underline">
-              QBank
-            </Link>
-          </li>
-          <li aria-hidden="true">&gt;</li>
-          <li>
-            <Link href={`/dashboard/${subjectSlug}`} className="hover:underline">
-              {subject.name}
-            </Link>
-          </li>
-          <li aria-hidden="true">&gt;</li>
-          <li>
-            <Link href={`/dashboard/${subjectSlug}/modules`} className="hover:underline">
-              modules
-            </Link>
-          </li>
-          <li aria-hidden="true">&gt;</li>
-          <li aria-current="page">{module.title}</li>
-        </ol>
-      </nav>
+      <HeaderCrumbs
+        trail={[
+          { label: subject.name, href: `/dashboard/${subjectSlug}` },
+          { label: "Modules", href: `/dashboard/${subjectSlug}/modules` },
+          { label: module.title },
+        ]}
+      />
 
       <div className="mt-4 flex flex-1 flex-col">
         {questions.length > 0 ? (

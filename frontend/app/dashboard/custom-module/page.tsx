@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import CustomModuleForm from "@/components/dashboard/CustomModuleForm";
 import DashboardShell from "@/components/dashboard/DashboardShell";
+import HeaderCrumbs from "@/components/dashboard/HeaderCrumbs";
 
 export const metadata: Metadata = {
   title: "Create a Custom Module | HN QBank",
@@ -11,19 +11,7 @@ export const metadata: Metadata = {
 export default function CustomModulePage() {
   return (
     <DashboardShell title="QBank">
-      <nav aria-label="Breadcrumb" className="text-xs">
-        <ol className="flex flex-wrap items-center gap-2">
-          <li>
-            <Link href="/dashboard" className="text-accent-dark hover:underline">
-              QBank
-            </Link>
-          </li>
-          <li aria-hidden="true">&gt;</li>
-          <li>Custom Module</li>
-          <li aria-hidden="true">&gt;</li>
-          <li aria-current="page">Create</li>
-        </ol>
-      </nav>
+      <HeaderCrumbs trail={[{ label: "Custom Module" }, { label: "Create" }]} />
 
       <h1 className="mt-4 text-2xl font-bold">Create a Custom Module</h1>
       <p className="mt-1 text-xs">Customize an MCQ set by adding your own parameters</p>

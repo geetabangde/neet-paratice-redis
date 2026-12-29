@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { StudentGate } from "@/components/auth/StudentGate";
-import { HEADER_LEFT, HEADER_RIGHT } from "./InHeader";
+import { HEADER_CRUMBS, HEADER_LEFT, HEADER_RIGHT } from "./InHeader";
 import { MenuIcon, SearchIcon } from "./icons";
 import Sidebar from "./Sidebar";
 
@@ -61,6 +61,8 @@ function ShellFrame({ title, children }: DashboardShellProps) {
             {/* A page can put its own buttons here (the QBank practice puts Back and Full screen): see InHeader. Empty, these take no room. */}
             <div id={HEADER_LEFT} className="flex items-center empty:hidden" />
             <p className="shrink-0 truncate text-base font-semibold sm:text-lg">{title}</p>
+            {/* The path of the page (Anatomy > Upper Limb) continues the title in the same line: see HeaderCrumbs */}
+            <div id={HEADER_CRUMBS} className="flex min-w-0 items-center empty:hidden" />
 
             <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-3">
               <div id={HEADER_RIGHT} className="flex items-center gap-2 empty:hidden" />

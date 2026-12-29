@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import DashboardShell from "@/components/dashboard/DashboardShell";
+import HeaderCrumbs from "@/components/dashboard/HeaderCrumbs";
 import ModuleList from "@/components/dashboard/ModuleList";
 import { dashboardSubjects, subjectModules } from "@/data/dashboard";
 
@@ -35,26 +35,9 @@ export default async function ModulesPage({ params }: ModulesPageProps) {
 
   return (
     <DashboardShell title="QBank">
-      <nav aria-label="Breadcrumb" className="text-xs">
-        <ol className="flex flex-wrap items-center gap-2">
-          <li>
-            <Link href="/dashboard" className="text-accent-dark hover:underline">
-              QBank
-            </Link>
-          </li>
-          <li aria-hidden="true">&gt;</li>
-          <li>
-            <Link href={`/dashboard/${slug}`} className="hover:underline">
-              {subject.name}
-            </Link>
-          </li>
-          <li aria-hidden="true">&gt;</li>
-          <li aria-current="page">
-            <h1 className="text-base font-bold">Modules</h1>
-          </li>
-        </ol>
-      </nav>
+      <HeaderCrumbs trail={[{ label: subject.name, href: `/dashboard/${slug}` }, { label: "Modules" }]} />
 
+      <h1 className="sr-only">{subject.name} modules</h1>
       <div className="relative mt-3">
         {modules.length > 0 ? (
           <div>

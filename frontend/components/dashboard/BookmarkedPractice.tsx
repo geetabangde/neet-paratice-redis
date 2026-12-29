@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback } from "react";
 import { fetchBookmarkedModule } from "@/lib/studentContent";
 import { useStudentFetch } from "@/lib/useStudentFetch";
+import HeaderCrumbs from "./HeaderCrumbs";
 import PracticeView from "./PracticeView";
 import { useRevealAnswers } from "./useRevealAnswers";
 import { useSubmitAnswer } from "./useSubmitAnswer";
@@ -11,26 +12,9 @@ import { useToggleBookmark } from "./useToggleBookmark";
 
 const messageClass = "mt-5 rounded-xl bg-white p-6 text-sm text-slate-600";
 
+// The path of the page is written in the header bar: "QBank > Bookmarks > <module>"
 function Breadcrumb({ name }: { name: string }) {
-  return (
-    <nav aria-label="Breadcrumb" className="text-xs">
-      <ol className="flex flex-wrap items-center gap-2">
-        <li>
-          <Link href="/dashboard" className="text-accent-dark hover:underline">
-            QBank
-          </Link>
-        </li>
-        <li aria-hidden="true">&gt;</li>
-        <li>
-          <Link href="/dashboard/bookmarks" className="text-accent-dark hover:underline">
-            Bookmarks
-          </Link>
-        </li>
-        <li aria-hidden="true">&gt;</li>
-        <li aria-current="page">{name}</li>
-      </ol>
-    </nav>
-  );
+  return <HeaderCrumbs trail={[{ label: "Bookmarks", href: "/dashboard/bookmarks" }, { label: name }]} />;
 }
 
 // The bookmarked questions of one module, practised like any other questions
