@@ -21,7 +21,10 @@ function Breadcrumb({ name }: { name: string }) {
           </Link>
         </li>
         <li aria-hidden="true">&gt;</li>
-        <li aria-current="page">{name}</li>
+        {/* The name of the page is the last step of the path: it is not written a second time as a big title */}
+        <li aria-current="page">
+          <h1 className="text-base font-bold">{name}</h1>
+        </li>
       </ol>
     </nav>
   );
@@ -84,13 +87,12 @@ export default function SubjectTopics({ slug }: { slug: string }) {
     <>
       <Breadcrumb name={subject.name} />
 
-      <h1 className="mt-4 text-2xl font-bold">{subject.name}</h1>
-      <h2 className="mt-1 text-xs font-semibold uppercase">Modules</h2>
+      <h2 className="sr-only">Modules</h2>
 
       {modules.length === 0 ? (
         <p className={messageClass}>Modules for {subject.name} will be added soon.</p>
       ) : (
-        <div className="mt-5 space-y-8">
+        <div className="mt-3 space-y-6">
           {modules.map((module) => {
             // The picture the admin uploaded for the module; without one, the designed picture or the subject's picture
             const ownPicture = module.imageToken ? questionImageUrl(module.imageToken) : null;

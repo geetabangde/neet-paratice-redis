@@ -47,7 +47,8 @@ function ShellFrame({ title, children }: DashboardShellProps) {
 
       <div className="min-w-0 flex-1 p-2 sm:p-3 lg:h-screen lg:pl-0">
         <div className="flex min-h-[calc(100vh-1rem)] flex-col rounded-2xl bg-tint text-brand-950 lg:h-full lg:min-h-0 lg:rounded-3xl">
-          <header className="flex items-center gap-3 border-b border-slate-200 px-4 py-4 sm:px-6">
+          {/* On a short screen (a 14-inch laptop) the bar and the page padding are smaller, so more of the page fits */}
+          <header className="flex items-center gap-3 border-b border-slate-200 px-4 py-4 sm:px-6 [@media(max-height:820px)]:py-2.5">
             <button
               suppressHydrationWarning
               type="button"
@@ -76,7 +77,7 @@ function ShellFrame({ title, children }: DashboardShellProps) {
             </div>
           </header>
 
-          <div className="relative flex flex-1 flex-col overflow-y-auto px-4 py-5 sm:px-6 [&>*]:shrink-0">{children}</div>
+          <div className="relative flex flex-1 flex-col overflow-y-auto px-4 py-5 sm:px-6 [@media(max-height:820px)]:py-3 [&>*]:shrink-0">{children}</div>
         </div>
       </div>
     </div>

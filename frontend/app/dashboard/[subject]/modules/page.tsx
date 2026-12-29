@@ -49,15 +49,15 @@ export default async function ModulesPage({ params }: ModulesPageProps) {
             </Link>
           </li>
           <li aria-hidden="true">&gt;</li>
-          <li aria-current="page">modules</li>
+          <li aria-current="page">
+            <h1 className="text-base font-bold">Modules</h1>
+          </li>
         </ol>
       </nav>
 
-      <div className="relative">
-        <h1 className="mt-4 text-2xl font-bold">{subject.name}</h1>
-        <h2 className="mt-1 text-xs font-semibold uppercase">Modules</h2>
+      <div className="relative mt-3">
         {modules.length > 0 ? (
-          <div className="mt-4 sm:mt-0">
+          <div>
             <ModuleList subject={slug} modules={modules} />
           </div>
         ) : (

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { enterFullscreen, leaveFullscreen, useFullscreen, useFullscreenSupported } from "@/lib/fullscreen";
 import type { AnswerFeedback, Letter, PracticeQuestion, RevealedAnswer } from "@/lib/studentContent";
 import InHeader, { HEADER_LEFT, HEADER_RIGHT } from "./InHeader";
@@ -10,6 +10,7 @@ import { useModalDialog } from "./useModalDialog";
 import QuestionImage from "./QuestionImage";
 import RichText from "./RichText";
 import ReviewFilterBar, { type ReviewFilter } from "./ReviewFilterBar";
+import useArrowKeys from "./useArrowKeys";
 import Countdown from "./Countdown";
 import TestResult from "./TestResult";
 import Timer from "./Timer";
@@ -20,6 +21,21 @@ const LETTERS: Letter[] = ["A", "B", "C", "D"];
 
 // What a screen needs to know after the student answered: what was chosen, and what the server said
 type Answered = { selected: Letter[]; feedback: AnswerFeedback };
+
+const CLOCK_PREFIX = "hn_practice_clock_";
+
+// The seconds left for a practice: the whole time, or (after a reload of the page) what was left when the page was reloaded
+function secondsLeftAtOpen(total: number | undefined, clockKey: string | undefined): number | undefined {
+  if (total === undefined || !clockKey) return total;
+  try {
+    const endsAt = Number(sessionStorage.getItem(CLOCK_PREFIX + clockKey));
+    const left = Math.ceil((endsAt - Date.now()) / 1000);
+    if (endsAt > 0 && left > 0) return Math.min(left, total);
+  } catch {
+    // no browser storage: the whole time
+  }
+  return total;
+}
 
 export type SubmitAnswer = (questionId: number, selected: Letter[]) => Promise<{ ok: true; feedback: AnswerFeedback } | { ok: false; message: string }>;
 
@@ -45,6 +61,11 @@ type PracticeViewProps = {
   backHref?: string;
   // Where "Finish" goes at the end of the review. Leave it out and "Finish" opens the result again.
   finishHref?: string;
+  // The answers the student gave on an earlier visit (a topic opened again): they are shown filled in, with the marking and the
+  // explanation, and the practice opens at the first question that was not answered yet. "Retake" clears them from the screen.
+  previousAnswers?: Record<number, Answered>;
+  // Names this practice for a reload of the page: the time that is left is kept in the browser, so a reload does not start the clock again
+  clockKey?: string;
 };
 
 const roundButtonClass =
@@ -53,15 +74,37 @@ const roundButtonClass =
 // Practice: one question at a time. A single-answer question is marked the moment an option is picked.
 // A multiple-answer question lets the student pick several options and then press "Check answer".
 // The right answer and the explanation come from the server only after the answer was sent.
-export default function PracticeView({ title, questions, durationMinutes, durationSeconds, submit, mode = "regular", reveal, toggleBookmark, backHref, finishHref }: PracticeViewProps) {
+export default function PracticeView({ title, questions, durationMinutes, durationSeconds, submit, mode = "regular", reveal, toggleBookmark, backHref, finishHref, previousAnswers, clockKey }: PracticeViewProps) {
   const fullscreenOk = useFullscreenSupported();
   const fullscreen = useFullscreen();
-  const [index, setIndex] = useState(0);
+  // A topic opened again starts at the first question that was not answered yet
+  const [index, setIndex] = useState(() => {
+    const first = questions.findIndex((q) => !previousAnswers?.[q.id]);
+    return first === -1 ? 0 : first;
+  });
   const [attemptKey, setAttemptKey] = useState(0);
-  const countdownSeconds = durationSeconds ?? (durationMinutes ? durationMinutes * 60 : undefined);
+  const totalSeconds = durationSeconds ?? (durationMinutes ? durationMinutes * 60 : undefined);
+  const [countdownSeconds, setCountdownSeconds] = useState(() => secondsLeftAtOpen(totalSeconds, clockKey));
+  useEffect(() => {
+    if (!clockKey || countdownSeconds === undefined) return;
+    const key = CLOCK_PREFIX + clockKey;
+    try {
+      sessionStorage.setItem(key, String(Date.now() + countdownSeconds * 1000));
+    } catch {
+      // no browser storage: a reload starts the time again
+    }
+    // Leaving the practice (not reloading it) forgets the clock
+    return () => {
+      try {
+        sessionStorage.removeItem(key);
+      } catch {
+        // nothing to remove
+      }
+    };
+  }, [clockKey, countdownSeconds, attemptKey]);
   // Options picked but not sent yet (multiple-answer questions), by question id
   const [draft, setDraft] = useState<Record<number, Letter[]>>({});
-  const [answered, setAnswered] = useState<Record<number, Answered>>({});
+  const [answered, setAnswered] = useState<Record<number, Answered>>(() => previousAnswers ?? {});
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resultOpen, setResultOpen] = useState(false);
@@ -98,6 +141,17 @@ export default function PracticeView({ title, questions, durationMinutes, durati
   const isLast = position === shown.length - 1;
   // In exam mode, until the module is submitted nothing is marked
   const examRunning = mode === "exam" && !examDone;
+
+  // The left and right arrow keys: the previous and the next question (not while an answer is being sent)
+  useArrowKeys(
+    !sending && !submittingExam && !resultOpen && !confirmOpen,
+    () => {
+      if (position > 0) goTo(shown[position - 1]);
+    },
+    () => {
+      if (!isLast) goTo(shown[position + 1]);
+    },
+  );
 
   const rightShare = known ? Math.round(known.correct.reduce((sum, l) => sum + (known.percents[l] ?? 0), 0) * 100) / 100 : 0;
 
@@ -215,6 +269,7 @@ export default function PracticeView({ title, questions, durationMinutes, durati
     setError(null);
     setIndex(0);
     setResultOpen(false);
+    setCountdownSeconds(totalSeconds);
     setAttemptKey((k) => k + 1);
   }
 
@@ -541,6 +596,17 @@ export default function PracticeView({ title, questions, durationMinutes, durati
         >
           Previous
         </button>
+        {/* The review has its own Retake: the student does not have to go back to the result box for it */}
+        {reviewing ? (
+          <button
+            suppressHydrationWarning
+            type="button"
+            onClick={retake}
+            className={`${roundButtonClass} border border-[#5ec6e0] bg-white text-[#2a9db8] hover:bg-slate-50`}
+          >
+            Retake
+          </button>
+        ) : null}
         {/* Exam mode: the module can be submitted from any question, not only the last one */}
         {examRunning && !isLast ? (
           <button

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback } from "react";
-import { fetchTopicQuestions } from "@/lib/studentContent";
+import { fetchTopicPractice } from "@/lib/studentContent";
 import { useStudentFetch } from "@/lib/useStudentFetch";
 import PracticeView from "./PracticeView";
 import { useRevealAnswers } from "./useRevealAnswers";
@@ -36,7 +36,7 @@ function Breadcrumb({ slug, subjectName, topicName }: { slug: string; subjectNam
 // The practice page of one topic: loads its published questions from the server and lets the student answer them
 export default function TopicPractice({ slug, topicId }: { slug: string; topicId: string }) {
   // useCallback keeps the same function between renders, so the page loads once, not on every render
-  const load = useCallback((token: string) => fetchTopicQuestions(token, topicId), [topicId]);
+  const load = useCallback((token: string) => fetchTopicPractice(token, topicId), [topicId]);
   const { state, reload } = useStudentFetch(load);
 
   const submit = useSubmitAnswer();
@@ -95,7 +95,7 @@ export default function TopicPractice({ slug, topicId }: { slug: string; topicId
     );
   }
 
-  const { topic, questions } = state.data;
+  const { topic, questions, previousAnswers } = state.data;
 
   return (
     <>
@@ -107,11 +107,14 @@ export default function TopicPractice({ slug, topicId }: { slug: string; topicId
           <p className={messageClass}>Questions for this topic will be added soon.</p>
         </>
       ) : (
-        <div className="mt-4 flex flex-1 flex-col">
+        <div className="mt-3 flex flex-1 flex-col">
           {/* key: a different topic starts the session from the first question */}
           <PracticeView
             key={topic.id}
             title={topic.name}
+            // The answers of an earlier visit come back filled in, and a reload of the page goes on with the time that was left
+            previousAnswers={previousAnswers}
+            clockKey={`topic-${topic.id}`}
             durationMinutes={topic.durationMinutes}
             durationSeconds={topic.durationSeconds}
             questions={questions}

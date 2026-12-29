@@ -64,6 +64,8 @@ export interface PracticeQuestion {
   imageToken: string | null;
   // Has this student bookmarked the question?
   bookmarked: boolean;
+  // The options the student chose the last time they answered it. Only the topic practice sends it, and only for a question that was answered.
+  previous?: Letter[];
 }
 
 // Where the picture of a question is shown from. It needs no login, so a plain <img> can load it.
@@ -104,6 +106,34 @@ export interface RevealedAnswer {
   explanation: string;
   reference: string;
   percents: Record<Letter, number>;
+}
+
+// What the student answered before, with what the server says about it. A topic that is opened again shows these answers filled in.
+export type PreviousAnswers = Record<number, { selected: Letter[]; feedback: AnswerFeedback }>;
+
+// The topic and its questions, and the answers the student gave on an earlier visit (the right answers and explanations of those
+// come from the same server call the review uses). If those cannot be fetched, the topic simply opens as new.
+export async function fetchTopicPractice(
+  token: string,
+  topicId: string,
+): Promise<ApiResult<{ topic: PracticeTopic; questions: PracticeQuestion[]; previousAnswers: PreviousAnswers }>> {
+  const result = await fetchTopicQuestions(token, topicId);
+  if (!result.ok) return result;
+  const earlier = result.data.questions.filter((q) => q.previous !== undefined && q.previous.length > 0);
+  const previousAnswers: PreviousAnswers = {};
+  if (earlier.length > 0) {
+    const revealed = await revealAnswers(token, earlier.map((q) => q.id));
+    if (revealed.ok) {
+      for (const q of earlier) {
+        const known = revealed.data.answers[String(q.id)];
+        const selected = q.previous;
+        if (!known || !selected) continue;
+        const isCorrect = known.correct.length === selected.length && known.correct.every((letter) => selected.includes(letter));
+        previousAnswers[q.id] = { selected, feedback: { isCorrect, correct: known.correct, explanation: known.explanation, reference: known.reference, percents: known.percents } };
+      }
+    }
+  }
+  return { ok: true, message: result.message, data: { ...result.data, previousAnswers } };
 }
 
 export function revealAnswers(token: string, questionIds: number[]): Promise<ApiResult<{ answers: Record<string, RevealedAnswer> }>> {

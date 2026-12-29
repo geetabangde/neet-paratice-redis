@@ -30,6 +30,7 @@ import type { PaletteStatus } from "./QuestionPalette";
 import LeaderboardDialog from "./LeaderboardDialog";
 import ReviewFilterBar, { type ReviewFilter, type ReviewVerdict } from "./ReviewFilterBar";
 import TestResult from "./TestResult";
+import useArrowKeys from "./useArrowKeys";
 import { useModalDialog } from "./useModalDialog";
 
 const LETTERS: Letter[] = ["A", "B", "C", "D"];
@@ -45,11 +46,24 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
   const { student } = useStudent();
   const total = attempt.questions.length;
 
+  // Where the student is in this test, kept in the browser so that a reload of the page goes on at the same question
+  const positionKey = `hn_test_position_${attempt.id}`;
+  const visitedKey = `hn_test_visited_${attempt.id}`;
+
   // A test with parts starts (or comes back) in the part that is running now
   const [index, setIndex] = useState(() => {
     const running = attempt.sections.find((section) => section.status === "current");
     const first = running ? attempt.questions.findIndex((q) => q.sectionId === running.id) : 0;
-    return first >= 0 ? first : 0;
+    const start = first >= 0 ? first : 0;
+    if (attempt.status === "submitted") return start;
+    try {
+      const raw = sessionStorage.getItem(positionKey);
+      const stored = raw === null ? Number.NaN : Number(raw);
+      if (Number.isInteger(stored) && stored >= 0 && stored < total && (!running || attempt.questions[stored].sectionId === running.id)) return stored;
+    } catch {
+      // no browser storage: the test opens at the first question
+    }
+    return start;
   });
   // Answers the server has saved, by question id (what counts for marks)
   const [saved, setSaved] = useState<Record<number, SavedTestAnswer>>(() =>
@@ -63,11 +77,21 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
   // Options picked on screen but not saved yet
   const [draft, setDraft] = useState<Record<number, Letter[]>>({});
   // Questions the student has opened. One that has a saved row was opened in an earlier visit.
-  const [visited, setVisited] = useState<Record<number, boolean>>(() =>
-    Object.fromEntries(
+  const [visited, setVisited] = useState<Record<number, boolean>>(() => {
+    const seen: Record<number, boolean> = Object.fromEntries(
       Object.keys(attempt.answers).map((id) => [Number(id), true]),
-    ),
-  );
+    );
+    // The questions opened before a reload of the page are still "not answered", not "not visited"
+    if (attempt.status !== "submitted") {
+      try {
+        const stored: unknown = JSON.parse(sessionStorage.getItem(visitedKey) ?? "[]");
+        if (Array.isArray(stored)) for (const id of stored) if (Number.isInteger(id)) seen[id as number] = true;
+      } catch {
+        // no browser storage, or nothing kept
+      }
+    }
+    return seen;
+  });
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // After the test is over this holds what the server marked
@@ -94,6 +118,21 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
   const paperRef = useModalDialog(paperOpen);
   const instructionsRef = useModalDialog(instructionsOpen);
   const partInfoRef = useModalDialog(partInfo !== null);
+
+  // Keeps the question the student is on, and the questions already opened, for a reload of the page. Forgotten when the test is over.
+  useEffect(() => {
+    try {
+      if (done) {
+        sessionStorage.removeItem(positionKey);
+        sessionStorage.removeItem(visitedKey);
+      } else {
+        sessionStorage.setItem(positionKey, String(index));
+        sessionStorage.setItem(visitedKey, JSON.stringify(Object.keys(visited).map(Number)));
+      }
+    } catch {
+      // no browser storage: a reload opens the test at the first question
+    }
+  }, [done, index, visited, positionKey, visitedKey]);
 
   // Full screen: the test runs in full screen (it was asked for when the student pressed "Yes" on the instructions page).
   // Leaving full screen (Esc, F11) ends the test: it is submitted with the answers that were saved.
@@ -338,12 +377,40 @@ export default function TestAttempt({ attempt }: { attempt: TestAttemptData }) {
     if (!isLast) goTo(visible[place + 1]);
   }
 
+  // Like "Save and Next" but one question back (the left arrow key). The option that is picked is saved first, so it is not lost.
+  async function commitAndPrevious() {
+    if (place <= 0) return;
+    const pending = draft[question.id];
+    if (pending !== undefined && !(await sendAnswer(question.id, { selected: pending, marked: savedHere?.marked ?? false }))) return;
+    dropDraft(question.id);
+    setVisited((prev) => ({ ...prev, [question.id]: true }));
+    goTo(visible[place - 1]);
+  }
+
   async function clearResponse() {
     dropDraft(question.id);
     if (savedHere && (savedHere.selected.length > 0 || savedHere.marked)) {
       await sendAnswer(question.id, { selected: [], marked: false });
     }
   }
+
+  // The left and right arrow keys. During the test: Right is "Save and Next", Left saves what is picked and goes back one question.
+  // In the review: the previous and the next question.
+  useArrowKeys(
+    !needsFullscreen && !calculatorOpen && !sending && (reviewing || !done),
+    () => {
+      if (place <= 0) return;
+      if (reviewing) goTo(visible[place - 1]);
+      else void commitAndPrevious();
+    },
+    () => {
+      if (reviewing) {
+        if (!isLast) goTo(visible[place + 1]);
+      } else {
+        void commitAndNext(false);
+      }
+    },
+  );
 
   const resultData = done?.result;
 

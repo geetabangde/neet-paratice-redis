@@ -62,7 +62,7 @@ export default function ModuleList({ subject, modules }: ModuleListProps) {
       </div>
 
       {visible.length > 0 ? (
-        <ul className="mt-5 space-y-3 sm:mt-8">
+        <ul className="mt-3 space-y-3 sm:mt-12">
           {visible.map(({ module, number }) => (
             <li
               key={module.title}

@@ -20,6 +20,8 @@ export interface PracticeQuestion {
   imageToken: string | null;
   // Has this student bookmarked the question?
   bookmarked: boolean;
+  // The options this student chose the last time they answered it (a topic opened again shows them filled in). Left out when never answered.
+  previous?: OptionKey[];
 }
 
 export interface PracticeTopic {
@@ -79,6 +81,7 @@ interface QuestionRow extends RowDataPacket {
   reference: string;
   imageToken: string | null;
   bookmarked: number;
+  previousSelected: string | null;
 }
 
 export async function getPracticeTopic(topicId: number): Promise<PracticeTopic | null> {
@@ -106,14 +109,24 @@ export async function getPracticeTopic(topicId: number): Promise<PracticeTopic |
 export async function listPracticeQuestions(topicId: number, studentId: number): Promise<PracticeQuestion[]> {
   const [rows] = await pool.query<QuestionRow[]>(
     `SELECT q.id, q.question_text AS text, q.type, q.option_a AS a, q.option_b AS b, q.option_c AS c, q.option_d AS d, q.image_token AS imageToken,
-       (b.question_id IS NOT NULL) AS bookmarked
+       (b.question_id IS NOT NULL) AS bookmarked, a.selected AS previousSelected
      FROM questions q JOIN topics t ON t.id = q.topic_id JOIN modules m ON m.id = t.module_id JOIN subjects s ON s.id = t.subject_id
      LEFT JOIN student_bookmarks b ON b.question_id = q.id AND b.student_id = ?
+     LEFT JOIN student_answers a ON a.question_id = q.id AND a.student_id = ?
      WHERE q.topic_id = ? AND q.status = 'published' AND ${ACTIVE_CHAIN}
      ORDER BY q.id ASC LIMIT 200`,
-    [studentId, topicId],
+    [studentId, studentId, topicId],
   );
-  return rows.map((row) => ({ id: row.id, text: row.text, type: row.type, options: { A: row.a, B: row.b, C: row.c, D: row.d }, imageToken: row.imageToken, bookmarked: row.bookmarked === 1 }));
+  return rows.map((row) => ({
+    id: row.id,
+    text: row.text,
+    type: row.type,
+    options: { A: row.a, B: row.b, C: row.c, D: row.d },
+    imageToken: row.imageToken,
+    bookmarked: row.bookmarked === 1,
+    // Only letters that are real options are given back
+    ...(row.previousSelected ? { previous: row.previousSelected.split(",").filter((letter): letter is OptionKey => (OPTION_KEYS as readonly string[]).includes(letter)) } : {}),
+  }));
 }
 
 // The facts needed to mark an answer. null when the question is missing, not published, or switched off.
