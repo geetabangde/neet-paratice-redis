@@ -47,24 +47,46 @@ async function uploadImage(file: File, gallery: boolean): Promise<ApiResult<{ to
   return apiRequest<{ token: string }>("/api/admin/images", { method: "POST", body: { fileName: file.name, data, ...(gallery ? { gallery: true } : {}) } });
 }
 
+// Where a picture is used: in QBank questions, in test questions, as the picture of a module or a topic
+export interface GalleryUsage {
+  questions: number;
+  testQuestions: number;
+  other: number;
+}
+
 export interface GalleryImage {
   token: string;
   fileName: string;
   mime: string;
   size: number;
   createdAt: string;
+  usage: GalleryUsage;
 }
+
+export type GallerySort = "date" | "name" | "size";
+export type GalleryUsageFilter = "all" | "used" | "unused";
 
 export interface GalleryPage {
   images: GalleryImage[];
+  // How many pictures the current search and usage choice give (all pages together)
   total: number;
+  // How many pictures each usage choice would give for the current search
+  counts: { all: number; used: number; unused: number };
   page: number;
   pageSize: number;
 }
 
-// The pictures in the Image gallery, newest first. query: a part of the file name.
-export function fetchGalleryImages(query: string, page: number): Promise<ApiResult<GalleryPage>> {
-  return apiRequest<GalleryPage>(`/api/admin/images?q=${encodeURIComponent(query)}&page=${page}`);
+export interface GalleryQuery {
+  query: string;
+  page: number;
+  sort: GallerySort;
+  order: "asc" | "desc";
+  usage: GalleryUsageFilter;
+}
+
+// The pictures in the Image gallery. query: a part of the file name.
+export function fetchGalleryImages({ query, page, sort, order, usage }: GalleryQuery): Promise<ApiResult<GalleryPage>> {
+  return apiRequest<GalleryPage>(`/api/admin/images?q=${encodeURIComponent(query)}&page=${page}&sort=${sort}&order=${order}&usage=${usage}`);
 }
 
 // A picture that a question still uses is refused by the server (409)

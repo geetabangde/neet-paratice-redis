@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { MAX_IMAGE_BYTES, deleteGalleryImage, detectImageType, getImage, isImageToken, listGalleryImages, saveImage } from "../services/image.service";
+import { MAX_IMAGE_BYTES, deleteGalleryImage, detectImageType, getImage, isImageToken, listGalleryImages, saveImage, type GallerySort } from "../services/image.service";
 
 // POST /api/admin/images   body: { "fileName": "heart.png", "data": "<the file as base64>", "gallery": true }
 // Saves a question image and gives back its token. The question then keeps the token (imageToken).
@@ -33,16 +33,20 @@ export async function uploadImageHandler(req: Request, res: Response): Promise<v
   }
 }
 
-export const GALLERY_PAGE_SIZE = 40;
+export const GALLERY_PAGE_SIZE = 25;
 
-// GET /api/admin/images?q=heart&page=1
-// The pictures of the Image gallery, newest first. q is a part of the file name.
+// GET /api/admin/images?q=heart&page=1&sort=date|name|size&order=asc|desc&usage=all|used|unused
+// The pictures of the Image gallery (newest first unless sort and order say otherwise). q is a part of the file name.
+// Each picture says where it is used; counts says how many pictures each choice of usage would show.
 export async function listGalleryHandler(req: Request, res: Response): Promise<void> {
   const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
   const page = Math.max(1, Number.parseInt(typeof req.query.page === "string" ? req.query.page : "1", 10) || 1);
   try {
-    const { items, total } = await listGalleryImages(q, page, GALLERY_PAGE_SIZE);
-    res.json({ success: true, message: "Images", data: { images: items, total, page, pageSize: GALLERY_PAGE_SIZE } });
+    const sort = (["date", "name", "size"] as const).find((value) => value === req.query.sort) as GallerySort | undefined;
+    const order = req.query.order === "asc" ? "asc" : "desc";
+    const usage = (["used", "unused"] as const).find((value) => value === req.query.usage) ?? "all";
+    const { items, total, counts } = await listGalleryImages({ query: q, page, pageSize: GALLERY_PAGE_SIZE, sort, order, usage });
+    res.json({ success: true, message: "Images", data: { images: items, total, counts, page, pageSize: GALLERY_PAGE_SIZE } });
   } catch (error) {
     console.error("List gallery failed:", error);
     res.status(500).json({ success: false, message: "Something went wrong" });
@@ -61,7 +65,7 @@ export async function deleteGalleryImageHandler(req: Request, res: Response): Pr
     if (outcome === "notFound") {
       res.status(404).json({ success: false, message: "Image not found" });
     } else if (outcome === "inUse") {
-      res.status(409).json({ success: false, message: "This image is used in a question, so it cannot be deleted. Remove it from the question first." });
+      res.status(409).json({ success: false, message: "This image is in use, so it cannot be deleted. Remove it from the question (or module or topic) that uses it first." });
     } else {
       res.json({ success: true, message: "Image deleted", data: null });
     }

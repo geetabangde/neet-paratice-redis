@@ -160,23 +160,90 @@ async function loadImage(token: string): Promise<{ mime: string; data: Buffer } 
   return { mime: images[0].mime, data: Buffer.concat(chunks.map((chunk) => chunk.data)) };
 }
 
+// Where a picture is used: in how many QBank questions, in how many test questions, and as the picture of a module or a topic
+export interface GalleryUsage {
+  questions: number;
+  testQuestions: number;
+  other: number;
+}
+
 export interface GalleryImage {
   token: string;
   fileName: string;
   mime: string;
   size: number;
   createdAt: string;
+  usage: GalleryUsage;
 }
 
-// The pictures in the Image gallery, newest first. query: a part of the file name. Pages of pageSize.
-export async function listGalleryImages(query: string, page: number, pageSize: number): Promise<{ items: GalleryImage[]; total: number }> {
+export type GallerySort = "date" | "name" | "size";
+
+const RICH_FIELDS = ["question_text", "option_a", "option_b", "option_c", "option_d", "explanation"] as const;
+
+// For each of the wanted pictures, where it is used. One pass over the questions that have a picture in them (the picture of the
+// question itself, or a picture in its text, an option or its explanation), so it costs the same for 5 pictures as for 500.
+async function usageOfPictures(wanted: Set<string>): Promise<Map<string, GalleryUsage>> {
+  const usage = new Map<string, GalleryUsage>();
+  const bump = (token: string, key: keyof GalleryUsage, by = 1) => {
+    if (!wanted.has(token)) return;
+    const entry = usage.get(token) ?? { questions: 0, testQuestions: 0, other: 0 };
+    entry[key] += by;
+    usage.set(token, entry);
+  };
+  const anyPicture = RICH_FIELDS.map((field) => `${field} LIKE '%/api/images/%'`).join(" OR ");
+  for (const [table, key] of [["questions", "questions"], ["test_series_questions", "testQuestions"]] as const) {
+    const [rows] = await pool.query<(RowDataPacket & Record<(typeof RICH_FIELDS)[number], string | null> & { image_token: string | null })[]>(
+      `SELECT image_token, ${RICH_FIELDS.join(", ")} FROM ${table} WHERE image_token IS NOT NULL OR ${anyPicture}`,
+    );
+    for (const row of rows) {
+      // A picture counts once for a question, however many times it appears in it
+      const seen = new Set<string>();
+      if (row.image_token) seen.add(row.image_token);
+      for (const field of RICH_FIELDS) for (const match of String(row[field] ?? "").matchAll(/\/api\/images\/([0-9a-f]{32})/g)) seen.add(match[1]);
+      for (const token of seen) bump(token, key);
+    }
+  }
+  for (const table of ["modules", "topics"]) {
+    const [rows] = await pool.query<(RowDataPacket & { token: string; uses: number })[]>(`SELECT image_token AS token, COUNT(*) AS uses FROM ${table} WHERE image_token IS NOT NULL GROUP BY image_token`);
+    for (const row of rows) bump(row.token, "other", Number(row.uses));
+  }
+  return usage;
+}
+
+const isUsed = (usage: GalleryUsage) => usage.questions + usage.testQuestions + usage.other > 0;
+
+const MAX_GALLERY_IMAGES = 5000;
+
+// The pictures in the Image gallery. query: a part of the file name. sort and order: how they are put in order (newest first by default).
+// usage: all of them, only the ones in use, or only the ones nothing uses. Pages of pageSize. counts: how many there are for each choice of usage.
+export async function listGalleryImages(options: {
+  query: string;
+  page: number;
+  pageSize: number;
+  sort?: GallerySort;
+  order?: "asc" | "desc";
+  usage?: "all" | "used" | "unused";
+}): Promise<{ items: GalleryImage[]; total: number; counts: { all: number; used: number; unused: number } }> {
+  const { query, page, pageSize, sort = "date", order = "desc", usage: usageFilter = "all" } = options;
   const like = `%${query.replace(/[\\%_]/g, "\\$&")}%`;
-  const [counted] = await pool.query<(RowDataPacket & { total: number })[]>("SELECT COUNT(*) AS total FROM question_images WHERE in_gallery = 1 AND file_name LIKE ?", [like]);
+  const direction = order === "asc" ? "ASC" : "DESC";
+  const orderBy = sort === "name" ? `file_name ${direction}, id DESC` : sort === "size" ? `size ${direction}, id DESC` : `id ${direction}`;
   const [rows] = await pool.query<(RowDataPacket & { token: string; fileName: string; mime: string; size: number; createdAt: Date })[]>(
-    "SELECT token, file_name AS fileName, mime, size, created_at AS createdAt FROM question_images WHERE in_gallery = 1 AND file_name LIKE ? ORDER BY id DESC LIMIT ? OFFSET ?",
-    [like, pageSize, (page - 1) * pageSize],
+    `SELECT token, file_name AS fileName, mime, size, created_at AS createdAt FROM question_images WHERE in_gallery = 1 AND file_name LIKE ? ORDER BY ${orderBy} LIMIT ?`,
+    [like, MAX_GALLERY_IMAGES],
   );
-  return { items: rows.map((row) => ({ token: row.token, fileName: row.fileName, mime: row.mime, size: row.size, createdAt: new Date(row.createdAt).toISOString() })), total: Number(counted[0]?.total ?? 0) };
+  const usage = await usageOfPictures(new Set(rows.map((row) => row.token)));
+  const all: GalleryImage[] = rows.map((row) => ({
+    token: row.token,
+    fileName: row.fileName,
+    mime: row.mime,
+    size: row.size,
+    createdAt: new Date(row.createdAt).toISOString(),
+    usage: usage.get(row.token) ?? { questions: 0, testQuestions: 0, other: 0 },
+  }));
+  const used = all.filter((image) => isUsed(image.usage)).length;
+  const shown = usageFilter === "used" ? all.filter((image) => isUsed(image.usage)) : usageFilter === "unused" ? all.filter((image) => !isUsed(image.usage)) : all;
+  return { items: shown.slice((page - 1) * pageSize, page * pageSize), total: shown.length, counts: { all: all.length, used, unused: all.length - used } };
 }
 
 // Deletes a picture of the gallery. A picture that a question (or a module, topic, test question) still uses is not deleted:
