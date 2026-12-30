@@ -214,7 +214,10 @@ const isUsed = (usage: GalleryUsage) => usage.questions + usage.testQuestions + 
 
 const MAX_GALLERY_IMAGES = 5000;
 
-// The pictures in the Image gallery. query: a part of the file name. sort and order: how they are put in order (newest first by default).
+// The pictures in the Image gallery: the ones uploaded to it, and also every picture that is already used somewhere (a question, a test
+// question, a module or a topic), so the pictures of the old questions can be found and copied from here too. A picture that was uploaded in a
+// question form and is not used (yet) is left out: it is a leftover that the weekly clean-up removes.
+// query: a part of the file name. sort and order: how they are put in order (newest first by default).
 // usage: all of them, only the ones in use, or only the ones nothing uses. Pages of pageSize. counts: how many there are for each choice of usage.
 export async function listGalleryImages(options: {
   query: string;
@@ -228,12 +231,13 @@ export async function listGalleryImages(options: {
   const like = `%${query.replace(/[\\%_]/g, "\\$&")}%`;
   const direction = order === "asc" ? "ASC" : "DESC";
   const orderBy = sort === "name" ? `file_name ${direction}, id DESC` : sort === "size" ? `size ${direction}, id DESC` : `id ${direction}`;
-  const [rows] = await pool.query<(RowDataPacket & { token: string; fileName: string; mime: string; size: number; createdAt: Date })[]>(
-    `SELECT token, file_name AS fileName, mime, size, created_at AS createdAt FROM question_images WHERE in_gallery = 1 AND file_name LIKE ? ORDER BY ${orderBy} LIMIT ?`,
+  const [rows] = await pool.query<(RowDataPacket & { token: string; fileName: string; mime: string; size: number; createdAt: Date; inGallery: number })[]>(
+    `SELECT token, file_name AS fileName, mime, size, created_at AS createdAt, in_gallery AS inGallery FROM question_images WHERE file_name LIKE ? ORDER BY ${orderBy} LIMIT ?`,
     [like, MAX_GALLERY_IMAGES],
   );
   const usage = await usageOfPictures(new Set(rows.map((row) => row.token)));
-  const all: GalleryImage[] = rows.map((row) => ({
+  const listed = rows.filter((row) => row.inGallery === 1 || isUsed(usage.get(row.token) ?? { questions: 0, testQuestions: 0, other: 0 }));
+  const all: GalleryImage[] = listed.map((row) => ({
     token: row.token,
     fileName: row.fileName,
     mime: row.mime,
@@ -246,12 +250,14 @@ export async function listGalleryImages(options: {
   return { items: shown.slice((page - 1) * pageSize, page * pageSize), total: shown.length, counts: { all: all.length, used, unused: all.length - used } };
 }
 
-// Deletes a picture of the gallery. A picture that a question (or a module, topic, test question) still uses is not deleted:
-// it would leave a broken picture in the question.
+// Deletes a picture of the gallery. A picture that a question (or a module, topic, test question) still uses is not deleted, whether it was
+// uploaded to the gallery or in a question form: it would leave a broken picture in the question. A picture that nothing uses and that did not
+// come from the gallery is not listed there, so it is not deleted here either (the weekly clean-up takes it).
 export async function deleteGalleryImage(token: string): Promise<"deleted" | "notFound" | "inUse"> {
-  const [rows] = await pool.query<RowDataPacket[]>("SELECT 1 FROM question_images WHERE token = ? AND in_gallery = 1 LIMIT 1", [token]);
+  const [rows] = await pool.query<(RowDataPacket & { inGallery: number })[]>("SELECT in_gallery AS inGallery FROM question_images WHERE token = ? LIMIT 1", [token]);
   if (rows.length === 0) return "notFound";
   if (await imageInUse(token)) return "inUse";
+  if (rows[0].inGallery !== 1) return "notFound";
   await pool.query("DELETE FROM question_images WHERE token = ? AND in_gallery = 1", [token]);
   return "deleted";
 }

@@ -284,6 +284,7 @@ function GalleryPanel({ onClose, dialogRef }: { onClose: () => void; dialogRef: 
           <h2 className="text-lg font-semibold">Image gallery</h2>
           <p className="mt-0.5 text-sm text-slate-500">
             Upload the pictures of your questions, options and explanations, then copy the link of each one and paste it into your import file.
+            The pictures that are already used in your questions are listed here too.
           </p>
         </div>
         <button
