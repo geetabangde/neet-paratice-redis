@@ -1,8 +1,11 @@
 "use client";
 
-import { Check, ChevronLeft, ChevronRight, Copy, Images, Loader2, Trash2, Upload, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Copy, ExternalLink, Images, Loader2, Trash2, Upload, X } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type RefObject } from "react";
+import { PageHeader } from "@/components/common/page-header";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SearchInput } from "@/components/ui/search-input";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -85,14 +88,34 @@ function ImageGallery({ open, onClose }: { open: boolean; onClose: () => void })
       className="m-0 ml-auto h-dvh max-h-none w-full max-w-4xl overflow-hidden bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-900/40 sm:rounded-l-2xl"
     >
       {/* Only mounted while open, so it starts fresh every time and loads the newest pictures */}
-      {open ? <GalleryPanel onClose={onClose} dialogRef={dialogRef} /> : null}
+      {open ? <GalleryManager layout="panel" onClose={onClose} dialogRef={dialogRef} /> : null}
     </dialog>
+  );
+}
+
+// The Image gallery as a page of its own (the "Image Gallery" item of the sidebar): the same gallery, with the room of a whole page
+export function GalleryPage() {
+  return (
+    <>
+      <PageHeader
+        title="Image gallery"
+        description="Upload the pictures of your questions, options and explanations, then copy the link of each one and paste it into your import file. The pictures that are already used in your questions are listed here too."
+      />
+      <Card>
+        <CardContent>
+          <GalleryManager layout="page" />
+        </CardContent>
+      </Card>
+    </>
   );
 }
 
 type UploadEntry = { id: number; name: string; state: "uploading" | "done" | "failed"; message?: string };
 
-function GalleryPanel({ onClose, dialogRef }: { onClose: () => void; dialogRef: RefObject<HTMLDialogElement | null> }) {
+// layout "panel": inside the side panel (a header with a close button, filling the height of the screen, the table scrolls inside).
+// layout "page": on a page of its own (no header, no close button, the page scrolls).
+function GalleryManager({ layout, onClose, dialogRef }: { layout: "panel" | "page"; onClose?: () => void; dialogRef?: RefObject<HTMLDialogElement | null> }) {
+  const isPanel = layout === "panel";
   const fileInput = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const search = useDebouncedValue(query, 300);
@@ -216,7 +239,7 @@ function GalleryPanel({ onClose, dialogRef }: { onClose: () => void; dialogRef: 
       field.setAttribute("readonly", "");
       field.style.position = "fixed";
       field.style.opacity = "0";
-      (dialogRef.current ?? document.body).appendChild(field);
+      (dialogRef?.current ?? document.body).appendChild(field);
       field.select();
       try {
         ok = document.execCommand("copy");
@@ -278,24 +301,30 @@ function GalleryPanel({ onClose, dialogRef }: { onClose: () => void; dialogRef: 
   const selectedImages = images.filter((image) => selected.has(image.token));
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4">
-        <div className="min-w-0">
-          <h2 className="text-lg font-semibold">Image gallery</h2>
-          <p className="mt-0.5 text-sm text-slate-500">
-            Upload the pictures of your questions, options and explanations, then copy the link of each one and paste it into your import file.
-            The pictures that are already used in your questions are listed here too.
-          </p>
+    <div className={isPanel ? "flex h-full flex-col" : ""}>
+      {isPanel ? (
+        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4">
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold">Image gallery</h2>
+            <p className="mt-0.5 text-sm text-slate-500">
+              Upload the pictures of your questions, options and explanations, then copy the link of each one and paste it into your import file.
+              The pictures that are already used in your questions are listed here too.
+            </p>
+            <Link href="/gallery" className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-indigo-600 hover:text-indigo-800">
+              Open the gallery as a full page
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close the gallery"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
+            <X className="h-5 w-5" />
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close the gallery"
-          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-        >
-          <X className="h-5 w-5" />
-        </button>
-      </div>
+      ) : null}
 
       <div
         onDragOver={(event) => {
@@ -306,14 +335,14 @@ function GalleryPanel({ onClose, dialogRef }: { onClose: () => void; dialogRef: 
           if (event.currentTarget === event.target) setDragging(false);
         }}
         onDrop={onDrop}
-        className={`flex min-h-0 flex-1 flex-col px-6 py-4 ${dragging ? "bg-indigo-50" : ""}`}
+        className={`${isPanel ? "flex min-h-0 flex-1 flex-col px-6 py-4" : "rounded-xl"} ${dragging ? "bg-indigo-50" : ""}`}
       >
         <div className="flex flex-wrap items-center gap-3">
           <input ref={fileInput} type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif" onChange={onChoose} aria-label="Choose pictures to upload" className="sr-only" />
           <Button variant="primary" leftIcon={<Upload className="h-4 w-4" />} loading={busy} onClick={() => fileInput.current?.click()}>
             Upload pictures
           </Button>
-          <span className="text-xs text-slate-500">or drop them anywhere in this panel. PNG, JPG, WebP or GIF, up to 2 MB each.</span>
+          <span className="text-xs text-slate-500">{isPanel ? "or drop them anywhere in this panel." : "or drop them anywhere in this box."} PNG, JPG, WebP or GIF, up to 2 MB each.</span>
         </div>
 
         <div role="status" aria-live="polite" className="mt-2 space-y-1 text-sm empty:hidden">
@@ -374,10 +403,10 @@ function GalleryPanel({ onClose, dialogRef }: { onClose: () => void; dialogRef: 
           </p>
         ) : null}
 
-        <div className="mt-3 min-h-0 flex-1 overflow-auto rounded-xl border border-slate-200">
+        <div className={`mt-3 rounded-xl border border-slate-200 ${isPanel ? "min-h-0 flex-1 overflow-auto" : "overflow-x-auto"}`}>
           <table className="w-full min-w-[40rem] text-left text-sm">
             <caption className="sr-only">Pictures in the gallery</caption>
-            <thead className="sticky top-0 z-10 bg-slate-50 text-xs text-slate-500">
+            <thead className={`bg-slate-50 text-xs text-slate-500 ${isPanel ? "sticky top-0 z-10" : ""}`}>
               <tr className="border-b border-slate-200">
                 <th scope="col" className="w-10 py-2 pl-3">
                   <input
