@@ -69,7 +69,7 @@ type PracticeViewProps = {
 };
 
 const roundButtonClass =
-  "inline-flex items-center gap-2 rounded px-6 py-2 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5ec6e0] disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex items-center gap-2 rounded px-6 py-2 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5ec6e0] disabled:cursor-not-allowed disabled:opacity-50";
 
 // Practice: one question at a time. A single-answer question is marked the moment an option is picked.
 // A multiple-answer question lets the student pick several options and then press "Check answer".
@@ -292,7 +292,7 @@ export default function PracticeView({ title, questions, durationMinutes, durati
                 // Leaving the practice brings the normal window back (it went full screen when the practice started)
                 else void leaveFullscreen();
               }}
-              className="mr-1 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="mr-1 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               <ArrowLeftIcon className="h-4 w-4" />
               <span className="hidden sm:inline">Back</span>
@@ -301,7 +301,7 @@ export default function PracticeView({ title, questions, durationMinutes, durati
         ) : null}
         <div className="mr-auto">
           <h1 className="text-xl font-bold">{title}</h1>
-          <h2 className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold uppercase text-slate-500">
+          <h2 className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs font-semibold uppercase text-slate-500">
             <span>MCQs · Question {index + 1} of {questions.length}</span>
             {activeFilter !== "all" ? (
               <>
@@ -339,7 +339,7 @@ export default function PracticeView({ title, questions, durationMinutes, durati
                 type="button"
                 aria-pressed={fullscreen}
                 onClick={() => void (fullscreen ? leaveFullscreen() : enterFullscreen())}
-                className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-2 text-xs font-semibold hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:inline-flex"
+                className="hidden items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-2 text-sm font-semibold hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:inline-flex"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="h-4 w-4">
                   {fullscreen ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
@@ -355,20 +355,20 @@ export default function PracticeView({ title, questions, durationMinutes, durati
                 suppressHydrationWarning
                 type="button"
                 onClick={retake}
-                className="rounded-full border border-accent bg-white px-5 py-2 text-xs font-semibold text-accent-dark hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className="rounded-full border border-accent bg-white px-5 py-2 text-sm font-semibold text-accent-dark hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 Retake
               </button>
-              <div className="rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold">Review</div>
+              <div className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold">Review</div>
             </>
           ) : countdownSeconds ? (
-            <div className="flex items-center gap-2 rounded-full border border-accent/40 bg-accent/5 px-4 py-2 text-xs font-semibold text-accent-dark" title="Time remaining for this topic">
+            <div className="flex items-center gap-2 rounded-full border border-accent/40 bg-accent/5 px-4 py-2 text-sm font-semibold text-accent-dark" title="Time remaining for this topic">
               <ClockIcon className="h-4 w-4" />
               <span>Time Left: </span>
               <Countdown key={attemptKey} secondsLeft={countdownSeconds} onEnd={() => setResultOpen(true)} />
             </div>
           ) : (
-            <div className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-medium">
+            <div className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium">
               <ClockIcon className="h-4 w-4" />
               <Timer key={index} />
             </div>
@@ -411,7 +411,7 @@ export default function PracticeView({ title, questions, durationMinutes, durati
         </ol>
 
         <div className="mt-4 flex items-start justify-between gap-4">
-          <h3 id="practice-question" className="text-base font-bold leading-snug text-slate-600">
+          <h3 id="practice-question" className="text-lg font-bold leading-snug text-slate-600">
             {index + 1}. <RichText value={question.text} inline />
           </h3>
           {toggleBookmark ? (
@@ -428,7 +428,7 @@ export default function PracticeView({ title, questions, durationMinutes, durati
             >
               {/* Filled when the question is bookmarked, an outline when it is not */}
               <BookmarkIcon className="h-6 w-6" fill={bookmarked[question.id] ? "currentColor" : "none"} />
-              <span className="text-[10px] font-medium">{marking ? "Saving..." : bookmarked[question.id] ? "Bookmarked" : "Bookmark"}</span>
+              <span className="text-xs font-medium">{marking ? "Saving..." : bookmarked[question.id] ? "Bookmarked" : "Bookmark"}</span>
             </button>
           ) : null}
         </div>
@@ -453,7 +453,7 @@ export default function PracticeView({ title, questions, durationMinutes, durati
                 aria-checked={selected}
                 disabled={result !== undefined || reviewing || sending}
                 onClick={() => choose(letter)}
-                className={`grid min-h-[3.25rem] grid-cols-[1fr_auto] items-start gap-3 rounded-sm px-4 py-3 text-left text-xs shadow-[0_1px_4px_rgba(0,0,0,0.12)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                className={`grid min-h-[3.25rem] grid-cols-[1fr_auto] items-start gap-3 rounded-sm px-4 py-3 text-left text-[15px] shadow-[0_1px_4px_rgba(0,0,0,0.12)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   // After the answer: the right option(s) are green, only the option the student picked that is not right is red
                   isRight
                     ? "bg-green-100 ring-1 ring-green-600"
@@ -467,7 +467,7 @@ export default function PracticeView({ title, questions, durationMinutes, durati
                 <span className="flex min-w-0 flex-1 items-start gap-3">
                   <span
                     aria-hidden="true"
-                    className={`mt-0.5 flex h-3 w-3 shrink-0 items-center justify-center rounded-full border ${
+                    className={`mt-1 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border ${
                       selected ? "border-slate-500" : "border-slate-300"
                     }`}
                   >
@@ -491,7 +491,7 @@ export default function PracticeView({ title, questions, durationMinutes, durati
                 </span>
                 {/* How many students chose each option appears once the question is answered */}
                 {known ? (
-                  <span className={`text-[11px] ${isRight ? "text-green-700" : isWrong ? "text-red-600" : "text-slate-400"}`}>{known.percents[letter].toFixed(2)}%</span>
+                  <span className={`text-[13px] ${isRight ? "text-green-700" : isWrong ? "text-red-600" : "text-slate-400"}`}>{known.percents[letter].toFixed(2)}%</span>
                 ) : null}
               </button>
             );
@@ -511,12 +511,12 @@ export default function PracticeView({ title, questions, durationMinutes, durati
         ) : null}
 
         <div role="status" aria-live="polite">
-          {error ? <p className="mt-4 rounded-lg bg-rose-50 p-3 text-xs text-rose-700">{error}</p> : null}
-          {submittingExam ? <p className="mt-4 text-xs text-slate-600">Checking your answers...</p> : null}
+          {error ? <p className="mt-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p> : null}
+          {submittingExam ? <p className="mt-4 text-sm text-slate-600">Checking your answers...</p> : null}
         </div>
 
         {reviewing ? (
-          <p className="mt-6 text-sm font-semibold" data-testid="review-verdict">
+          <p className="mt-6 text-base font-semibold" data-testid="review-verdict">
             <span className={!result ? "text-slate-600" : result.feedback.isCorrect ? "text-green-700" : "text-red-700"}>
               {!result ? "Not answered" : result.feedback.isCorrect ? "Correct!" : "Incorrect"}
             </span>
@@ -532,7 +532,7 @@ export default function PracticeView({ title, questions, durationMinutes, durati
 
         {known ? (
           <div className="mt-6">
-            <p className="flex items-center gap-2 text-xs text-slate-800">
+            <p className="flex items-center gap-2 text-sm text-slate-800">
               <span
                 aria-hidden="true"
                 className="inline-block h-4 w-4 rounded-full"
@@ -541,11 +541,11 @@ export default function PracticeView({ title, questions, durationMinutes, durati
               {rightShare}% answered this question correctly.
             </p>
 
-            <p className="mt-5 text-[11px] text-slate-500">Explanation</p>
+            <p className="mt-5 text-sm font-semibold text-slate-500">Explanation</p>
             {known.explanation ? (
-              <RichText value={known.explanation} className="mt-3 max-w-2xl text-xs leading-relaxed text-slate-800" />
+              <RichText value={known.explanation} className="mt-3 max-w-3xl text-[15px] leading-relaxed text-slate-800" />
             ) : (
-              <p className="mt-3 text-xs text-slate-500">No explanation was added for this question.</p>
+              <p className="mt-3 text-sm text-slate-500">No explanation was added for this question.</p>
             )}
           </div>
         ) : null}
@@ -573,7 +573,7 @@ export default function PracticeView({ title, questions, durationMinutes, durati
               suppressHydrationWarning
               type="button"
               onClick={() => setConfirmOpen(false)}
-              className="rounded-lg border border-accent bg-white px-6 py-2.5 text-xs font-semibold hover:bg-accent-soft"
+              className="rounded-lg border border-accent bg-white px-6 py-2.5 text-sm font-semibold hover:bg-accent-soft"
             >
               Keep solving
             </button>
@@ -581,7 +581,7 @@ export default function PracticeView({ title, questions, durationMinutes, durati
               suppressHydrationWarning
               type="button"
               onClick={() => void submitExam()}
-              className="rounded-lg bg-accent px-6 py-2.5 text-xs font-semibold text-white hover:bg-accent-dark"
+              className="rounded-lg bg-accent px-6 py-2.5 text-sm font-semibold text-white hover:bg-accent-dark"
             >
               Submit
             </button>

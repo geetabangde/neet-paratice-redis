@@ -37,7 +37,7 @@ export default function ReviewFilterBar({
           aria-pressed={active === key}
           disabled={key !== "all" && counts[key] === 0}
           onClick={() => onChange(key)}
-          className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 ${
+          className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 ${
             active === key ? activeClass : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
           }`}
         >
