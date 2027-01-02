@@ -122,6 +122,13 @@ export function QuestionImport() {
         description="Add many questions at once from a CSV or Excel file. Check the file first: nothing is saved until you press Import."
         actions={<GalleryButton />}
       />
+      <p className="mb-4 text-sm text-slate-500">
+        Are your questions in a Word file?{" "}
+        <Link href="/questions/import-word" className="font-medium text-indigo-600 hover:underline">
+          Import from Word
+        </Link>
+        .
+      </p>
 
       <div className="max-w-4xl space-y-6">
         <Card>

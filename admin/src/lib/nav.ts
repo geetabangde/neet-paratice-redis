@@ -96,6 +96,8 @@ export function breadcrumbsFor(pathname: string): Crumb[] {
     const href = isLast ? undefined : root.href;
     if (segment === "import") {
       crumbs.push({ label: "Import Questions" });
+    } else if (segment === "import-word") {
+      crumbs.push({ label: "Import from Word" });
     } else if (segment === "new") {
       crumbs.push({ label: newLabel[root.href] ?? "New" });
     } else if (segment === "edit") {
